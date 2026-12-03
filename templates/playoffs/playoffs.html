@@ -85,6 +85,31 @@
                         {% if generation_form.second_leg_time.errors %}<div class="invalid-feedback d-block">{{ generation_form.second_leg_time.errors }}</div>{% endif %}
                     </div>
                     {% endif %}
+                    {% if settings.playoff_format == 'with_repechage' %}
+                    <div class="col-12 border-top pt-3 mt-2">
+                        <p class="small fw-semibold text-uppercase text-primary mb-3">Formato de las fases</p>
+                        <div class="row g-3">
+                            <div class="col-12 col-sm-6">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="repechage_home_and_away" id="repechage_home_and_away" value="on">
+                                    <label class="form-check-label" for="repechage_home_and_away">
+                                        <span class="fw-semibold">Repechaje a ida y vuelta</span>
+                                        <span class="small d-block text-white-50">Los matches del repechaje serán ida y vuelta</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="final_home_and_away" id="final_home_and_away" value="on">
+                                    <label class="form-check-label" for="final_home_and_away">
+                                        <span class="fw-semibold">Final a ida y vuelta</span>
+                                        <span class="small d-block text-white-50">Los matches finales serán ida y vuelta</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
                     <div class="col-12 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 border-top pt-3 mt-1">
                         <p class="small text-white-50 mb-0">Se crearan las llaves y sus jornadas automaticamente.</p>
                         <button class="btn btn-primary d-inline-flex align-items-center justify-content-center gap-2" type="submit"><i class="bi bi-plus-circle" aria-hidden="true"></i>Generar playoffs</button>
