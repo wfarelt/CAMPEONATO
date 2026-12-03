@@ -910,3 +910,44 @@ class PlayoffWithRepechageTests(TestCase):
             )
 
         self.assertIn("repechaje", str(context.exception).lower())
+
+    def test_repechage_winners_automatically_populate_quarterfinals(self):
+        """Verify that finishing repechage matches automatically populates quarterfinals"""
+        from apps.playoffs.services import generate_playoff_with_repechage, resolve_tie
+
+        repechage, final = generate_playoff_with_repechage(
+            category="seniors",
+            match_date=date(2026, 6, 1),
+            match_time=time(10, 0),
+            tournament=self.tournament,
+        )
+
+        # Verify quarterfinals are empty initially
+        quarterfinals = final.ties.filter(round=PlayoffTie.QUARTERFINAL).order_by("position")
+        self.assertEqual(quarterfinals.count(), 4)
+        for qf in quarterfinals:
+            self.assertIsNone(qf.home_team)
+            self.assertIsNone(qf.away_team)
+
+        # Finish all repechage matches with clear winners
+        repechage_ties = repechage.ties.filter(round=PlayoffTie.REPECHAGE_ROUND).order_by("position")
+        for position, tie in enumerate(repechage_ties, 1):
+            # Home team wins repechage match (home team is the lower seed)
+            match = tie.first_leg
+            match.home_score = 2
+            match.away_score = 0
+            match.status = "finished"
+            match.save(update_fields=["home_score", "away_score", "status"])
+
+        # Resolve each tie (this should trigger automatic population of quarterfinals)
+        for tie in repechage_ties:
+            resolve_tie(tie)
+
+        # Verify quarterfinals are now populated with direct qualified + repechage winners
+        for qf in final.ties.filter(round=PlayoffTie.QUARTERFINAL).order_by("position"):
+            self.assertIsNotNone(qf.home_team, f"QF position {qf.position} home_team should be populated")
+            self.assertIsNotNone(qf.away_team, f"QF position {qf.position} away_team should be populated")
+
+        # Verify home team is from direct qualified (top 4)
+        qf1 = final.ties.filter(round=PlayoffTie.QUARTERFINAL).order_by("position").first()
+        self.assertEqual(qf1.home_team, self.teams[0])  # 1st place (direct qualified)

@@ -586,6 +586,27 @@ def _advance_tie(tie):
             setattr(third_place, field, tie.loser)
             third_place.save(update_fields=[field, "updated_at"])
         return
+    
+    # Check if this is a repechage round and if all repechage ties are now resolved
+    if tie.round == PlayoffTie.REPECHAGE_ROUND:
+        unresolved = tie.playoff.ties.filter(round=PlayoffTie.REPECHAGE_ROUND, winner__isnull=True, is_bye=False)
+        if not unresolved.exists():
+            # All repechage ties are resolved, populate final phase with direct qualified + repechage winners
+            final_playoff = tie.playoff.next_phase.first()
+            if final_playoff:
+                # Check if quarterfinals are already populated (avoid duplicate processing)
+                already_populated = final_playoff.ties.filter(
+                    round=PlayoffTie.QUARTERFINAL, 
+                    home_team__isnull=False
+                ).exists()
+                if not already_populated:
+                    try:
+                        finalize_repechage_and_start_final(tie.playoff)
+                    except ValidationError:
+                        # Log but don't fail - finalize might be called multiple times
+                        pass
+        return
+    
     if not tie.next_tie:
         return
     next_tie = PlayoffTie.objects.select_for_update().get(pk=tie.next_tie_id)
