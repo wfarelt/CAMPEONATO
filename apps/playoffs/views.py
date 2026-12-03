@@ -10,6 +10,7 @@ from apps.playoffs.forms import PlayoffGenerationForm, PlayoffPenaltiesForm, Pla
 from apps.playoffs.models import LeagueSettings, Playoff, PlayoffMatch, PlayoffTie
 from apps.playoffs.services import (
     generate_playoff,
+    generate_playoff_with_repechage,
     get_tie_aggregate,
     get_tie_match,
     get_tie_matches,
@@ -338,15 +339,29 @@ def generate_playoff_view(request):
         redirect_url += f"&tournament={tournament.pk}"
         if not can_manage_tournament(request.user, tournament):
             return HttpResponseForbidden("No tienes permisos para administrar esta temporada.")
+    
+    settings = get_league_settings(category, tournament=tournament)
     form = PlayoffGenerationForm(request.POST)
+    
     if form.is_valid():
         try:
-            generate_playoff(category=category, tournament=tournament, **form.cleaned_data)
+            if settings.playoff_format == LeagueSettings.WITH_REPECHAGE:
+                # Generar playoff con repechaje
+                generate_playoff_with_repechage(
+                    category=category,
+                    tournament=tournament,
+                    repechage_home_and_away=request.POST.get("repechage_home_and_away") == "on",
+                    final_home_and_away=request.POST.get("final_home_and_away") == "on",
+                    **form.cleaned_data
+                )
+                messages.success(request, "El cuadro de playoffs con repechaje fue generado. Fases: Repechaje → Playoff Final")
+            else:
+                # Generar playoff estándar
+                generate_playoff(category=category, tournament=tournament, **form.cleaned_data)
+                messages.success(request, "El cuadro de playoffs fue generado.")
         except ValidationError as error:
             for message in error.messages:
                 messages.error(request, message)
-        else:
-            messages.success(request, "El cuadro de playoffs fue generado.")
     else:
         messages.error(request, "Revisa la fecha, hora y cancha para generar el cuadro.")
 

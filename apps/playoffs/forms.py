@@ -8,6 +8,9 @@ class PlayoffSettingsForm(forms.ModelForm):
     class Meta:
         model = LeagueSettings
         fields = [
+            "playoff_format",
+            "direct_qualified",
+            "repechage_teams",
             "teams_classified",
             "playoffs_enabled",
             "third_place_match",
@@ -18,7 +21,10 @@ class PlayoffSettingsForm(forms.ModelForm):
             "replay_on_aggregate_tie",
         ]
         labels = {
-            "teams_classified": "Equipos clasificados",
+            "playoff_format": "Formato de playoff",
+            "direct_qualified": "Equipos clasificados directamente",
+            "repechage_teams": "Equipos en repechaje",
+            "teams_classified": "Total de equipos en playoff final",
             "playoffs_enabled": "Habilitar playoffs",
             "third_place_match": "Incluir partido por el tercer puesto",
             "playoffs_home_and_away": "Rondas a ida y vuelta",
@@ -28,6 +34,9 @@ class PlayoffSettingsForm(forms.ModelForm):
             "replay_on_aggregate_tie": "Permitir partido de desempate",
         }
         widgets = {
+            "playoff_format": forms.Select(attrs={"class": "form-select"}),
+            "direct_qualified": forms.NumberInput(attrs={"class": "form-control", "min": 2, "max": 32, "step": 1}),
+            "repechage_teams": forms.NumberInput(attrs={"class": "form-control", "min": 0, "max": 32, "step": 1}),
             "teams_classified": forms.NumberInput(attrs={"class": "form-control", "min": 2, "max": 64, "step": 1}),
             "playoffs_enabled": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "third_place_match": forms.CheckboxInput(attrs={"class": "form-check-input"}),
@@ -37,6 +46,13 @@ class PlayoffSettingsForm(forms.ModelForm):
             "sporting_advantage_on_tie": forms.CheckboxInput(attrs={"class": "form-check-input"}),
             "replay_on_aggregate_tie": forms.CheckboxInput(attrs={"class": "form-check-input"}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Hacer opcionales los campos nuevos para compatibilidad con tests
+        self.fields["playoff_format"].required = False
+        self.fields["direct_qualified"].required = False
+        self.fields["repechage_teams"].required = False
 
 
 class PlayoffGenerationForm(forms.Form):

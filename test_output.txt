@@ -1,0 +1,122 @@
+﻿python : Creating test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+En línea: 2 Carácter: 1
++ python manage.py test apps.playoffs.tests.PlayoffGenerationTests.test ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Creating test d...che=shared')...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+Found 1 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: corsheaders, messages, staticfiles
+  Apply all migrations: admin, auth, contenttypes, core, matches, notifications, payments, playoffs, sessions, sponsors, teams, tournaments, users
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying users.0001_initial... OK
+  Applying admin.0001_initial... OK
+  Applying admin.0002_logentry_remove_auto_add... OK
+  Applying admin.0003_logentry_add_action_flag_choices... OK
+  Applying core.0001_initial... OK
+  Applying core.0002_alter_appconfiguration_key... OK
+  Applying core.0003_alter_appconfiguration_key... OK
+  Applying core.0004_sociallink... OK
+  Applying core.0005_sitebranding... OK
+  Applying core.0006_seed_sitebranding... OK
+  Applying core.0007_sitebranding_league_subtitle... OK
+  Applying core.0008_alter_appconfiguration_key... OK
+  Applying core.0009_enable_team_manager_player_management... OK
+  Applying teams.0001_initial... OK
+  Applying teams.0002_player_ci_graduation_year... OK
+  Applying teams.0003_manager_fk... OK
+  Applying teams.0004_team_is_available_for_matchday... OK
+  Applying teams.0005_player_is_reinforcement... OK
+  Applying teams.0006_player_goals_scored... OK
+  Applying teams.0007_team_slug... OK
+  Applying tournaments.0001_initial... OK
+  Applying matches.0001_initial... OK
+  Applying matches.0002_match_court... OK
+  Applying matches.0003_match_slug... OK
+  Applying matches.0004_matchevent... OK
+  Applying notifications.0001_initial... OK
+  Applying notifications.0002_webpushsubscription... OK
+  Applying users.0002_alter_user_role... OK
+  Applying users.0003_user_favorite_team... OK
+  Applying tournaments.0002_matchday_slug... OK
+  Applying tournaments.0003_matchday_visibility... OK
+  Applying teams.0008_player_birth_date_player_is_sub35_player_photo... OK
+  Applying teams.0009_alter_player_number... OK
+  Applying tournaments.0004_tournament_and_matchday_relation... OK
+  Applying tournaments.0005_backfill_legacy_tournaments... OK
+  Applying tournaments.0006_matchday_uniqueness_per_tournament... OK
+  Applying tournaments.0007_tournament_organizers... OK
+  Applying tournaments.0008_assign_tournament_organizers... OK
+  Applying tournaments.0009_active_championship... OK
+  Applying tournaments.0010_tournamentplayer... OK
+  Applying payments.0001_initial... OK
+  Applying payments.0002_registrationaccount_registrationaccountnotehistory_and_more... OK
+  Applying playoffs.0001_initial... OK
+  Applying playoffs.0002_alter_playofftie_round... OK
+  Applying playoffs.0003_restart_playoff_domain... OK
+  Applying playoffs.0004_alter_playoff_options_and_more... OK
+  Applying playoffs.0005_playoff_tournament... OK
+  Applying playoffs.0006_backfill_playoff_tournament... OK
+  Applying playoffs.0007_active_playoff_per_tournament... OK
+  Applying playoffs.0008_playoff_settings_per_tournament... OK
+  Applying playoffs.0009_alter_leaguesettings_options... OK
+  Applying playoffs.0010_playofftie_byes_and_extended_rounds... OK
+  Applying playoffs.0011_leaguesettings_direct_qualified_and_more... OK
+  Applying playoffs.0012_remove_playoff_one_active_playoff_per_tournament_and_more... OK
+  Applying sessions.0001_initial... OK
+  Applying sponsors.0001_initial... OK
+System check identified no issues (0 silenced).
+test_playoffs_view_corrects_already_scheduled_unplayed_semifinal_fixtures 
+(apps.playoffs.tests.PlayoffGenerationTests.test_playoffs_view_corrects_already_scheduled_unplayed_semifinal_fixtures) 
+... C:\Users\Ventas3\AppData\Local\Programs\Python\Python312\Lib\site-packages\django\core\handlers\base.py:61: 
+UserWarning: No directory at: E:\DESARROLLO\CAMPEONATO\staticfiles\
+  mw_instance = middleware(adapted_handler)
+FAIL
+
+======================================================================
+FAIL: test_playoffs_view_corrects_already_scheduled_unplayed_semifinal_fixtures 
+(apps.playoffs.tests.PlayoffGenerationTests.test_playoffs_view_corrects_already_scheduled_unplayed_semifinal_fixtures)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\DESARROLLO\CAMPEONATO\apps\playoffs\tests.py", line 583, in 
+test_playoffs_view_corrects_already_scheduled_unplayed_semifinal_fixtures
+    self.assertEqual((semifinal_one.home_team, semifinal_one.away_team), (winners[0], winners[3]))
+AssertionError: Tuples differ: (<Team: Team 1 (Seniors)>, <Team: Team 2 (Seniors)>) != (<Team: Team 1 (Seniors)>, 
+<Team: Team 4 (Seniors)>)
+
+First differing element 1:
+<Team: Team 2 (Seniors)>
+<Team: Team 4 (Seniors)>
+
+- (<Team: Team 1 (Seniors)>, <Team: Team 2 (Seniors)>)
+?                                        ^
+
++ (<Team: Team 1 (Seniors)>, <Team: Team 4 (Seniors)>)
+?                                        ^
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.270s
+
+FAILED (failures=1)
+Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+

@@ -592,3 +592,239 @@ def _advance_tie(tie):
     field = "home_team" if tie.next_slot == "home" else "away_team"
     setattr(next_tie, field, tie.winner)
     next_tie.save(update_fields=[field, "updated_at"])
+
+
+# Nuevas funciones para playoff con repechaje
+def generate_playoff_with_repechage(
+    category,
+    match_date,
+    match_time,
+    court=Match.COURT_1,
+    second_leg_date=None,
+    second_leg_time=None,
+    tournament=None,
+    repechage_home_and_away=False,
+    final_home_and_away=False,
+):
+    """
+    Generate a two-phase playoff:
+    - Phase 1 (Repechage): Teams ranked 5-12 (or configurable) → winners advance
+    - Phase 2 (Final): Top N (direct qualified) + winners from repechage
+    """
+    settings = get_league_settings(category, tournament=tournament)
+    settings.full_clean()
+
+    if tournament is not None and tournament.category != category:
+        raise ValidationError("El campeonato seleccionado no pertenece a esta categoría.")
+    if not settings.playoffs_enabled:
+        raise ValidationError("Los playoffs no estan habilitados para esta categoria.")
+    if settings.playoff_format != LeagueSettings.WITH_REPECHAGE:
+        raise ValidationError("Esta configuración no está establecida para usar repechaje.")
+
+    # Validar que no haya playoff activo
+    active_playoffs = Playoff.objects.filter(category=category, is_active=True)
+    if tournament is not None:
+        active_playoffs = active_playoffs.filter(tournament=tournament)
+    else:
+        active_playoffs = active_playoffs.filter(tournament__isnull=True)
+    if active_playoffs.exists():
+        raise ValidationError("Ya existe un cuadro activo de playoffs para esta categoria.")
+
+    # Validar que no hay partidos de liga pendientes
+    pending_matches = Match.objects.filter(
+        home_team__category=category,
+        away_team__category=category,
+        status="scheduled",
+        playoff_link__isnull=True,
+    )
+    if tournament is not None:
+        pending_matches = pending_matches.filter(match_day__tournament=tournament)
+    else:
+        pending_matches = pending_matches.filter(match_day__tournament__isnull=True)
+    if pending_matches.exists():
+        raise ValidationError("No se pueden generar los playoffs: aún hay partidos de la fase regular pendientes.")
+
+    # Obtener standings y validar suficientes equipos
+    standings = build_standings(category=category, include_adjustments=True, tournament=tournament)
+    total_needed = settings.direct_qualified + settings.repechage_teams
+    if len(standings) < total_needed:
+        raise ValidationError(
+            f"Se necesitan al menos {total_needed} equipos. "
+            f"Hay {len(standings)}."
+        )
+
+    # Separar equipos: directos + repechaje
+    direct_standings = standings[:settings.direct_qualified]
+    repechage_standings = standings[settings.direct_qualified:settings.direct_qualified + settings.repechage_teams]
+
+    # Obtener objetos Team
+    all_slugs = [s["team_slug"] for s in direct_standings + repechage_standings]
+    teams_query = Team.objects.filter(category=category, slug__in=all_slugs)
+    if tournament is not None:
+        teams_query = teams_query.filter(tournament_memberships__tournament=tournament)
+    teams_dict = {team.slug: team for team in teams_query}
+
+    direct_teams = [teams_dict[s["team_slug"]] for s in direct_standings if s["team_slug"] in teams_dict]
+    repechage_teams_list = [teams_dict[s["team_slug"]] for s in repechage_standings if s["team_slug"] in teams_dict]
+
+    if len(direct_teams) != settings.direct_qualified or len(repechage_teams_list) != settings.repechage_teams:
+        raise ValidationError("No se pudieron resolver todos los equipos clasificados.")
+
+    with transaction.atomic():
+        # === FASE 1: REPECHAJE ===
+        repechage_playoff = Playoff.objects.create(
+            category=category,
+            settings=settings,
+            tournament=tournament,
+            phase=Playoff.REPECHAGE,
+        )
+
+        # Crear brackets para repechaje
+        _create_repechage_bracket(
+            repechage_playoff,
+            repechage_teams_list,
+            match_date,
+            match_time,
+            court,
+            repechage_home_and_away,
+            second_leg_date,
+            second_leg_time,
+            tournament=tournament,
+        )
+
+        # === FASE 2: FINAL (se crea pero sin equipos aún) ===
+        final_playoff = Playoff.objects.create(
+            category=category,
+            settings=settings,
+            tournament=tournament,
+            phase=Playoff.FINAL,
+            parent_playoff=repechage_playoff,
+        )
+
+        # Crear 4 llaves vacías para cuartos de final
+        # Se llenarán automáticamente cuando termine el repechaje
+        for position in range(1, settings.direct_qualified + 1):
+            PlayoffTie.objects.create(
+                playoff=final_playoff,
+                round=PlayoffTie.QUARTERFINAL,
+                position=position,
+            )
+
+    return repechage_playoff, final_playoff
+
+
+def _create_repechage_bracket(
+    repechage_playoff,
+    repechage_teams_list,
+    match_date,
+    match_time,
+    court,
+    home_and_away,
+    second_leg_date,
+    second_leg_time,
+    tournament=None,
+):
+    """
+    Create repechage bracket: pairing high seed with low seed
+    E.g., 8 teams: 1 vs 8, 2 vs 7, 3 vs 6, 4 vs 5
+    """
+    num_teams = len(repechage_teams_list)
+    num_matches = num_teams // 2
+
+    for position in range(1, num_matches + 1):
+        high_seed_idx = position - 1
+        low_seed_idx = num_teams - position
+
+        home_team = repechage_teams_list[high_seed_idx]
+        away_team = repechage_teams_list[low_seed_idx]
+
+        tie = PlayoffTie.objects.create(
+            playoff=repechage_playoff,
+            round=PlayoffTie.REPECHAGE_ROUND,
+            position=position,
+            home_team=home_team,
+            away_team=away_team,
+        )
+
+        # Crear partidos para esta llave
+        _create_tie_matches(
+            tie,
+            repechage_playoff.category,
+            home_team,
+            away_team,
+            match_date,
+            match_time,
+            court,
+            home_and_away,
+            second_leg_date,
+            second_leg_time,
+            tournament=tournament,
+        )
+
+
+def finalize_repechage_and_start_final(repechage_playoff):
+    """
+    When repechage phase ends, populate the final phase with:
+    - Direct qualified teams (from configuration)
+    - Repechage winners
+    
+    This function should be called when all repechage ties are resolved.
+    """
+    # Verificar que todas las llaves están resueltas
+    unresolved = repechage_playoff.ties.filter(winner__isnull=True, is_bye=False)
+    if unresolved.exists():
+        raise ValidationError(
+            f"Aún hay {unresolved.count()} llave(s) sin resolver en el repechaje."
+        )
+
+    # Obtener playoff final asociado
+    final_playoff = repechage_playoff.next_phase.first()
+    if not final_playoff:
+        raise ValidationError("No hay playoff final asociado.")
+
+    # Obtener 4 ganadores del repechaje ordenados por posición
+    repechage_winners = list(
+        repechage_playoff.ties.filter(round=PlayoffTie.REPECHAGE_ROUND)
+        .order_by("position")
+        .values_list("winner_id", flat=True)
+    )
+
+    if len(repechage_winners) != repechage_playoff.settings.repechage_teams // 2:
+        raise ValidationError("No hay suficientes ganadores del repechaje.")
+
+    # Obtener equipos directos (primeros N de standings)
+    standings = build_standings(
+        category=repechage_playoff.category,
+        include_adjustments=True,
+        tournament=repechage_playoff.tournament,
+    )
+    direct_qualified_count = repechage_playoff.settings.direct_qualified
+    direct_standings = standings[:direct_qualified_count]
+
+    # Resolver objetos Team
+    direct_slugs = [s["team_slug"] for s in direct_standings]
+    direct_teams_query = Team.objects.filter(category=repechage_playoff.category, slug__in=direct_slugs)
+    if repechage_playoff.tournament:
+        direct_teams_query = direct_teams_query.filter(
+            tournament_memberships__tournament=repechage_playoff.tournament
+        )
+    direct_teams_dict = {t.slug: t for t in direct_teams_query}
+    direct_teams = [direct_teams_dict[s["team_slug"]] for s in direct_standings if s["team_slug"] in direct_teams_dict]
+
+    repechage_winners_obj = Team.objects.filter(pk__in=repechage_winners).order_by("pk")
+
+    if len(direct_teams) != direct_qualified_count:
+        raise ValidationError(f"Se esperaban {direct_qualified_count} equipos directos, se encontraron {len(direct_teams)}.")
+
+    # Crear emparejamientos en cuartos:
+    # Posición 1: Equipo 1 (home) vs Ganador repechaje 1 (away)
+    # Posición 2: Equipo 2 (home) vs Ganador repechaje 2 (away), etc.
+    quarterfinal_ties = list(
+        final_playoff.ties.filter(round=PlayoffTie.QUARTERFINAL).order_by("position")
+    )
+
+    for position, (direct_team, repechage_winner) in enumerate(zip(direct_teams, repechage_winners_obj)):
+        tie = quarterfinal_ties[position]
+        tie.home_team = direct_team
+        tie.away_team = repechage_winner
+        tie.save(update_fields=["home_team", "away_team", "updated_at"])

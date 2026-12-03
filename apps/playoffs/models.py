@@ -8,6 +8,13 @@ from apps.core.choices import CHAMPIONSHIP_CATEGORY_CHOICES
 
 
 class LeagueSettings(models.Model):
+    STANDARD = "standard"
+    WITH_REPECHAGE = "with_repechage"
+    FORMAT_CHOICES = [
+        (STANDARD, "Estándar - Todos van a playoff"),
+        (WITH_REPECHAGE, "Con Repechaje - Top directo + Repechaje"),
+    ]
+
     tournament = models.ForeignKey(
         "tournaments.Tournament",
         on_delete=models.CASCADE,
@@ -25,6 +32,20 @@ class LeagueSettings(models.Model):
     penalties_on_aggregate_tie = models.BooleanField(default=True)
     sporting_advantage_on_tie = models.BooleanField(default=False)
     replay_on_aggregate_tie = models.BooleanField(default=False)
+    playoff_format = models.CharField(
+        max_length=20,
+        choices=FORMAT_CHOICES,
+        default=STANDARD,
+        verbose_name="Formato de playoff"
+    )
+    direct_qualified = models.PositiveIntegerField(
+        default=8,
+        verbose_name="Equipos clasificados directamente"
+    )
+    repechage_teams = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Equipos en repechaje"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -59,6 +80,13 @@ class LeagueSettings(models.Model):
 
 
 class Playoff(models.Model):
+    REPECHAGE = "repechage"
+    FINAL = "final"
+    PHASE_CHOICES = [
+        (REPECHAGE, "Repechaje"),
+        (FINAL, "Final"),
+    ]
+
     tournament = models.ForeignKey(
         "tournaments.Tournament",
         on_delete=models.SET_NULL,
@@ -70,6 +98,20 @@ class Playoff(models.Model):
     category = models.CharField(max_length=20, choices=CHAMPIONSHIP_CATEGORY_CHOICES)
     settings = models.ForeignKey(LeagueSettings, on_delete=models.PROTECT, related_name="playoffs")
     is_active = models.BooleanField(default=True)
+    phase = models.CharField(
+        max_length=20,
+        choices=PHASE_CHOICES,
+        default=FINAL,
+        verbose_name="Fase del playoff"
+    )
+    parent_playoff = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="next_phase",
+        verbose_name="Playoff previo (repechaje)"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -84,14 +126,15 @@ class Playoff(models.Model):
                 name="one_active_legacy_playoff_per_category",
             ),
             models.UniqueConstraint(
-                fields=["tournament"],
+                fields=["tournament", "phase"],
                 condition=models.Q(is_active=True, tournament__isnull=False),
-                name="one_active_playoff_per_tournament",
+                name="one_active_playoff_per_tournament_phase",
             ),
         ]
 
     def __str__(self):
-        return f"Playoffs {get_championship_label(self.category)}"
+        phase_label = self.get_phase_display()
+        return f"Playoffs {get_championship_label(self.category)} - {phase_label}"
 
     def clean(self):
         super().clean()
@@ -111,6 +154,7 @@ class PlayoffTie(models.Model):
     SEMIFINAL = "semifinal"
     THIRD_PLACE = "third_place"
     FINAL = "final"
+    REPECHAGE_ROUND = "repechage"
     ROUND_CHOICES = [
         (ROUND_OF_64, "Ronda de 64"),
         (ROUND_OF_32, "Ronda de 32"),
@@ -119,6 +163,7 @@ class PlayoffTie(models.Model):
         (SEMIFINAL, "Semifinal"),
         (THIRD_PLACE, "Tercer puesto"),
         (FINAL, "Final"),
+        (REPECHAGE_ROUND, "Repechaje"),
     ]
 
     playoff = models.ForeignKey(Playoff, on_delete=models.CASCADE, related_name="ties")

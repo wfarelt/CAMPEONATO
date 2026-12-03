@@ -5,8 +5,45 @@ from apps.playoffs.models import LeagueSettings, Playoff, PlayoffMatch, PlayoffT
 
 @admin.register(LeagueSettings)
 class LeagueSettingsAdmin(admin.ModelAdmin):
-    list_display = ("tournament", "category", "teams_classified", "playoffs_enabled", "playoffs_home_and_away", "final_home_and_away", "third_place_match")
-    list_filter = ("category", "playoffs_enabled", "playoffs_home_and_away", "third_place_match")
+    list_display = (
+        "tournament",
+        "category",
+        "playoff_format",
+        "direct_qualified",
+        "repechage_teams",
+        "teams_classified",
+        "playoffs_enabled",
+    )
+    list_filter = ("category", "playoff_format", "playoffs_enabled")
+    fieldsets = (
+        (
+            "Básico",
+            {
+                "fields": ("tournament", "category", "playoff_format"),
+            },
+        ),
+        (
+            "Configuración de equipos",
+            {
+                "fields": ("direct_qualified", "repechage_teams", "teams_classified"),
+                "description": "Configurar según el formato seleccionado",
+            },
+        ),
+        (
+            "Reglas de juego",
+            {
+                "fields": (
+                    "playoffs_enabled",
+                    "playoffs_home_and_away",
+                    "final_home_and_away",
+                    "third_place_match",
+                    "penalties_on_aggregate_tie",
+                    "sporting_advantage_on_tie",
+                    "replay_on_aggregate_tie",
+                ),
+            },
+        ),
+    )
 
 
 class PlayoffTieInline(admin.TabularInline):
@@ -18,8 +55,17 @@ class PlayoffTieInline(admin.TabularInline):
 
 @admin.register(Playoff)
 class PlayoffAdmin(admin.ModelAdmin):
-    list_display = ("tournament", "category", "settings", "is_active", "created_at")
-    list_filter = ("tournament", "category", "is_active")
+    list_display = ("tournament", "category", "phase", "settings", "is_active", "created_at")
+    list_filter = ("tournament", "category", "phase", "is_active")
+    fieldsets = (
+        (
+            "Información",
+            {
+                "fields": ("tournament", "category", "phase", "settings", "parent_playoff", "is_active"),
+            },
+        ),
+    )
+    readonly_fields = ("created_at",)
     inlines = [PlayoffTieInline]
 
 
