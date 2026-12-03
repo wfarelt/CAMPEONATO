@@ -73,24 +73,33 @@ def playoffs_view(request):
         settings = LeagueSettings.objects.filter(category=category, tournament__isnull=True).first()
     if settings is None:
         settings = LeagueSettings(category=category, tournament=tournament)
+    
     playoff_query = Playoff.objects.filter(category=category, is_active=True)
     if tournament is not None:
         playoff_query = playoff_query.filter(tournament=tournament)
     else:
         playoff_query = playoff_query.filter(tournament__isnull=True)
-    playoff = playoff_query.select_related("settings", "tournament").prefetch_related(
+    
+    # Get all active playoffs and order by phase (repechage first, then final)
+    all_playoffs = playoff_query.select_related("settings", "tournament").prefetch_related(
         "ties__home_team",
         "ties__away_team",
         "ties__match_links__match",
-    ).first()
-    rounds = []
-    if playoff:
+    ).order_by("phase")
+    
+    # For backward compatibility, still keep 'playoff' as the first one
+    playoff = all_playoffs.first()
+    
+    all_rounds = []
+    
+    # Process each playoff (repechage and/or final)
+    for playoff_obj in all_playoffs:
         # Recover old brackets whose winners were saved without advancing slots.
-        sync_playoff_advancement(playoff)
+        sync_playoff_advancement(playoff_obj)
 
         # Refresh bracket objects so newly advanced teams appear on this response.
         ties = list(
-            PlayoffTie.objects.filter(playoff=playoff)
+            PlayoffTie.objects.filter(playoff=playoff_obj)
             .select_related("home_team", "away_team")
             .prefetch_related("match_links__match")
         )
@@ -115,8 +124,8 @@ def playoffs_view(request):
                 and all(match.status == "finished" for match in matches)
                 and home_goals == away_goals
                 and tie.winner_id is None
-                and playoff.settings.penalties_on_aggregate_tie
-                and not playoff.settings.sporting_advantage_on_tie
+                and playoff_obj.settings.penalties_on_aggregate_tie
+                and not playoff_obj.settings.sporting_advantage_on_tie
             )
             calculated_winner = calculate_tie_winner(tie)
             winner_changed = bool(
@@ -143,18 +152,32 @@ def playoffs_view(request):
                     "penalties_form": PlayoffPenaltiesForm(),
                 }
             )
-        for round_code, round_label in playoff.ties.model.ROUND_CHOICES:
+        
+        # Build round list for this playoff
+        playoff_rounds = []
+        for round_code, round_label in playoff_obj.ties.model.ROUND_CHOICES:
             ties = ties_by_round.get(round_code, [])
             if ties:
-                rounds.append({"label": round_label, "ties": ties})
+                playoff_rounds.append({"label": round_label, "ties": ties})
+        
+        # Add phase label if it's a two-phase playoff
+        if len(all_playoffs) > 1:
+            phase_label = "Fase de Repechaje" if playoff_obj.phase == Playoff.REPECHAGE else "Playoffs Finales"
+            all_rounds.append({"phase_label": phase_label, "rounds": playoff_rounds, "playoff": playoff_obj})
+        else:
+            # For single playoff, wrap in a phase-like structure for consistent template rendering
+            all_rounds.append({"phase_label": None, "rounds": playoff_rounds, "playoff": playoff_obj})
+    
     return render(
         request,
         "playoffs/playoffs.html",
         {
             "settings": settings,
             "playoff": playoff,
+            "all_playoffs": all_playoffs,
+            "all_rounds": all_rounds,
             "selected_tournament": tournament,
-            "rounds": rounds,
+            "rounds": all_rounds[0]["rounds"] if all_rounds and all_rounds[0]["phase_label"] is None else [],
             "generation_form": PlayoffGenerationForm(),
             "is_organizer": (
                 getattr(request.user, "role", None) == "ORGANIZER"

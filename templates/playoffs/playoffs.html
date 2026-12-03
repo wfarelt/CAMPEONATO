@@ -144,20 +144,25 @@
             </a>
         </section>
         {% endif %}
-        <div class="row row-cols-1 row-cols-lg-2 row-cols-xxl-4 g-3">
-        {% for round in rounds %}
-            <section class="col">
-                <h2 class="h6 fw-bold text-uppercase text-white-50 mb-3">{{ round.label }}</h2>
-                <div>
-                {% for item in round.ties %}
-                    <article class="app-surface border rounded-3 overflow-hidden mb-3">
-                        {% if item.tie.is_bye %}
-                        <div class="p-3 small text-white-50">
-                            Descanso: <strong>{{ item.tie.winner.name }}</strong> avanza directamente.
-                        </div>
-                        {% else %}
-                        <div class="table-responsive">
-                          <table class="table app-table table-sm align-middle mb-0" aria-label="Resultados de la llave {{ item.tie.position }}">
+        {% if all_rounds %}
+            {% for phase_group in all_rounds %}
+                {% if phase_group.phase_label %}
+                <h2 class="h4 fw-bold mt-4 mb-3">{{ phase_group.phase_label }}</h2>
+                {% endif %}
+                <div class="row row-cols-1 row-cols-lg-2 row-cols-xxl-4 g-3">
+                {% for round in phase_group.rounds %}
+                    <section class="col">
+                        <h2 class="h6 fw-bold text-uppercase text-white-50 mb-3">{{ round.label }}</h2>
+                        <div>
+                        {% for item in round.ties %}
+                            <article class="app-surface border rounded-3 overflow-hidden mb-3">
+                                {% if item.tie.is_bye %}
+                                <div class="p-3 small text-white-50">
+                                    Descanso: <strong>{{ item.tie.winner.name }}</strong> avanza directamente.
+                                </div>
+                                {% else %}
+                                <div class="table-responsive">
+                                  <table class="table app-table table-sm align-middle mb-0" aria-label="Resultados de la llave {{ item.tie.position }}">
                             <thead>
                               <tr class="small text-uppercase">
                                 <th scope="col"></th>
@@ -231,11 +236,13 @@
                             {% endif %}
                         {% endif %}
                     </article>
+                    {% endfor %}
+                    </div>
+                </section>
                 {% endfor %}
                 </div>
-            </section>
-        {% endfor %}
-        </div>
+            {% endfor %}
+        {% endif %}
     {% endif %}
 </div>
 {% endblock %}
