@@ -179,7 +179,7 @@ def _create_tie_matches(tie, category, home_team, away_team, match_date, match_t
         return
 
     second_date = second_leg_date or match_date + timedelta(days=1)
-    second_day = _get_match_day(category, second_date, tie.get_round_display() + " (vuelta)", is_visible=False, tournament=tournament)
+    second_day = _get_match_day(category, second_date, tie.get_round_display() + " (vuelta)", is_visible=True, tournament=tournament)
     first = Match.objects.create(home_team=away_team, away_team=home_team, match_day=first_day, date=match_date, time=match_time, court=court)
     second = Match.objects.create(home_team=home_team, away_team=away_team, match_day=second_day, date=second_date, time=second_leg_time or match_time, court=court)
     PlayoffMatch.objects.bulk_create([PlayoffMatch(tie=tie, match=first, leg=PlayoffMatch.FIRST), PlayoffMatch(tie=tie, match=second, leg=PlayoffMatch.SECOND)])
