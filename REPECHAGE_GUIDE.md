@@ -155,15 +155,41 @@ Repechaje Finalizado
 
 **El sistema automáticamente completa los emparejamientos de cuartos cuando:**
 
-1. ✓ Todas las llaves del repechaje están resueltas
-2. ✓ Detecta 4 ganadores del repechaje
-3. ✓ Obtiene los equipos directos de standings
+1. ✓ Se resuelve la última llave del repechaje
+2. ✓ El sistema detecta que todas las llaves están completas
+3. ✓ Automáticamente llama a `finalize_repechage_and_start_final()`
 
 **Acciones Automáticas:**
 
-- Llena los 4 slots de cuartos con los emparejamientos correctos
-- Vincula home/away según ranking
+- Detecta automáticamente cuando todas las llaves del repechaje están resueltas
+- Obtiene los 4 ganadores del repechaje ordenados por posición
+- Obtiene los 4 equipos directos del ranking de standings
+- Llena los 4 slots de cuartos con los emparejamientos correctos:
+  - **QF Posición 1:** Equipo #1 (home) vs Ganador Repechaje Posición 1 (away)
+  - **QF Posición 2:** Equipo #2 (home) vs Ganador Repechaje Posición 2 (away)
+  - **QF Posición 3:** Equipo #3 (home) vs Ganador Repechaje Posición 3 (away)
+  - **QF Posición 4:** Equipo #4 (home) vs Ganador Repechaje Posición 4 (away)
 - Mantiene el estado `is_active = True` en ambas fases
+
+**Ejemplo de Flujo:**
+
+```
+Usuario registra resultado partido #4 de repechaje
+              ↓
+Sistema ejecuta resolve_tie()
+              ↓
+Sistema ejecuta _advance_tie()
+              ↓
+Sistema detecta: "Es repechaje y NO hay llaves sin resolver"
+              ↓
+Sistema verifica: "Cuartos de final NO están poblados"
+              ↓
+Sistema ejecuta automáticamente: finalize_repechage_and_start_final()
+              ↓
+✅ Cuartos de final se pueblan automáticamente
+              ↓
+Usuario ve cuartos listos para programar
+```
 
 ---
 

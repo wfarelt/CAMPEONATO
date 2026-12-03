@@ -106,14 +106,20 @@ Ingresar scores y actualizar status
 
 ### Finalizar e Iniciar Finals
 
-Una vez que se han jugado todos los matches de repechaje:
+Una vez que se han jugado todos los matches de repechaje y se resuelven las llaves:
 
-**Opción A: Automático** (cuando esté implementado)
-- El sistema ejecutará automáticamente
+**✅ Automático** (Implementado)
+- El sistema detecta automáticamente cuando se resuelve la última llave del repechaje
+- Ejecuta automáticamente `finalize_repechage_and_start_final()`
+- Los cuartos de final se pueblan sin necesidad de intervención manual
 
-**Opción B: Manual** (Actual)
-- Contactar admin para ejecutar `finalize_repechage_and_start_final()`
-- O ir a: `Admin → Playoffs → [Repechage Playoff] → Actions → Finalize Repechage`
+**Detalles Técnicos:**
+- Cuando se resuelve una llave de repechaje, el sistema verifica si hay llaves sin resolver
+- Si todas las llaves están resueltas, automáticamente:
+  1. Obtiene los 4 ganadores del repechaje
+  2. Obtiene los 4 equipos directos del ranking
+  3. Puebla los cuartos de final con los emparejamientos correctos
+  4. Los cuartos quedan listos para ser programados
 
 ### Resultado
 
@@ -122,6 +128,8 @@ Los cuartofinalistas del playoff final se rellenarán automáticamente:
 - Posición 2: Team 2 (direct) vs Winner Rep 2
 - Posición 3: Team 3 (direct) vs Winner Rep 3
 - Posición 4: Team 4 (direct) vs Winner Rep 4
+
+**Timing**: Cuando el usuario registra el resultado del 4° y último match de repechaje, el sistema automáticamente rellena los cuartos.
 
 ---
 
@@ -135,8 +143,9 @@ www.tusite.com/playoffs/?category=nombredeliga
 
 Mostrará:
 - **Fase Repechaje**: 4 matches en dos rondas (ida/vuelta)
-- **Fase Final**: Bracket vacío (antes de finalizar repechaje)
+- **Fase Final**: Bracket vacío (durante repechaje)
 - **Bracket Final**: 8 equipos una vez completado el repechaje
+  - Se puebla automáticamente cuando el último match de repechaje se resuelve
 
 ### Scores en Vivo
 
