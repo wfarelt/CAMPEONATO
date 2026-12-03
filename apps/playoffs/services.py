@@ -677,6 +677,7 @@ def generate_playoff_with_repechage(
             settings=settings,
             tournament=tournament,
             phase=Playoff.REPECHAGE,
+            is_active=True,
         )
 
         # Crear brackets para repechaje
@@ -699,6 +700,7 @@ def generate_playoff_with_repechage(
             tournament=tournament,
             phase=Playoff.FINAL,
             parent_playoff=repechage_playoff,
+            is_active=True,
         )
 
         # Crear 4 llaves vacías para cuartos de final
