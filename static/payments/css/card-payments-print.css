@@ -1,0 +1,133 @@
+.print-header {
+  display: none;
+}
+
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  body > div {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  main,
+  .app-content-scroll,
+  .app-page-content {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  main {
+    flex: none !important;
+  }
+
+  aside,
+  header,
+  footer,
+  #mobile-menu-backdrop,
+  .no-print {
+    display: none !important;
+  }
+
+  #print-area,
+  #print-area .app-surface,
+  #print-area .table-responsive {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  #print-area table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  #print-area th,
+  #print-area td {
+    padding: 3px 6px !important;
+    border: 1px solid #ccc;
+    background: #fff !important;
+    color: #000 !important;
+    font-size: 10px;
+  }
+
+  #print-area th {
+    background: #f0f0f0 !important;
+    font-size: 9px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  #print-area tr {
+    background: #fff !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #print-area tr:nth-child(odd) {
+    background: #fafafa !important;
+  }
+
+  .print-header {
+    display: block;
+    margin-bottom: 8px;
+  }
+
+  .print-title {
+    margin-bottom: 3px;
+    font-size: 13px;
+    font-weight: bold;
+  }
+
+  .print-subtitle {
+    margin-bottom: 10px;
+    color: #555;
+    font-size: 10px;
+  }
+
+  .badge-yellow {
+    padding: 1px 5px;
+    border: none !important;
+    border-radius: 3px;
+    background: #fef08a !important;
+    color: #854d0e !important;
+    font-size: 9px;
+  }
+
+  .badge-red {
+    padding: 1px 5px;
+    border: none !important;
+    border-radius: 3px;
+    background: #fecaca !important;
+    color: #991b1b !important;
+    font-size: 9px;
+  }
+
+  .badge-paid {
+    padding: 1px 5px;
+    border: none !important;
+    border-radius: 3px;
+    background: #bbf7d0 !important;
+    color: #166534 !important;
+    font-size: 9px;
+  }
+
+  .badge-pending {
+    padding: 1px 5px;
+    border: none !important;
+    border-radius: 3px;
+    background: #fed7aa !important;
+    color: #9a3412 !important;
+    font-size: 9px;
+  }
+}

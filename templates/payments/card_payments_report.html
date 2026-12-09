@@ -1,0 +1,106 @@
+<div id="print-area">
+  <div class="print-header">
+    <p class="print-title">Control de Pagos – Tarjetas</p>
+    <p class="print-subtitle">
+      Filtro:
+      {% if filtro == 'pendientes' %}Pendientes
+      {% elif filtro == 'pagados' %}Pagados
+      {% else %}Todos
+      {% endif %}
+      &nbsp;·&nbsp; {{ card_events|length }} registro{{ card_events|length|pluralize }}
+    </p>
+  </div>
+
+  <div class="app-surface border rounded-3 overflow-hidden">
+    {% if card_events %}
+    <div class="table-responsive">
+      <table class="table app-table table-hover align-middle mb-0">
+        <thead>
+          <tr class="text-uppercase small">
+            <th scope="col">Equipo</th>
+            <th scope="col">Jugador</th>
+            <th scope="col">Tarjeta</th>
+            <th scope="col">Partido</th>
+            <th scope="col">Fecha</th>
+            <th scope="col" class="text-end">Monto</th>
+            <th scope="col" class="text-center">Estado</th>
+            <th scope="col" class="text-center no-print">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% regroup card_events by team as events_by_team %}
+          {% for group in events_by_team %}
+          <tr class="table-group-divider">
+            <td colspan="8" class="bg-dark fw-semibold text-primary text-uppercase small">
+              {{ group.grouper }}
+            </td>
+          </tr>
+          {% for event in group.list %}
+          <tr>
+            <td>{{ event.team.name }}</td>
+            <td class="fw-medium">
+              {{ event.player.name }}
+              {% if event.player.number %}
+              <span class="text-white-50 small ms-1">#{{ event.player.number }}</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if event.event_type == 'yellow_card' %}
+              <span class="badge text-bg-warning badge-yellow">Amarilla</span>
+              {% else %}
+              <span class="badge text-bg-danger badge-red">Roja</span>
+              {% endif %}
+            </td>
+            <td class="small text-white-50">
+              {{ event.match.home_team.name }} vs {{ event.match.away_team.name }}
+            </td>
+            <td class="small text-white-50">{{ event.match.date|date:"d/m/Y" }}</td>
+            <td class="text-end">
+              {% if event.card_payment.amount %}
+              <span class="fw-medium">${{ event.card_payment.amount }}</span>
+              {% else %}
+              <span class="text-white-50">–</span>
+              {% endif %}
+            </td>
+            <td class="text-center">
+              {% if event.card_payment.paid %}
+              <span class="badge text-bg-success badge-paid">
+                <span class="material-symbols-outlined no-print" aria-hidden="true">check_circle</span> Pagado
+              </span>
+              {% if event.card_payment.paid_date %}
+              <p class="small text-white-50 mt-1 mb-0">{{ event.card_payment.paid_date|date:"d/m/Y" }}</p>
+              {% endif %}
+              {% else %}
+              <span class="badge text-bg-warning badge-pending">
+                <span class="material-symbols-outlined no-print" aria-hidden="true">pending</span> Pendiente
+              </span>
+              {% endif %}
+            </td>
+            <td class="text-center no-print">
+              {% if event.can_manage_payment %}
+              <a href="{% url 'register_card_payment' event.id %}?{{ category_query }}"
+                 class="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1">
+                <span class="material-symbols-outlined" aria-hidden="true">payment</span>
+                {% if event.card_payment.pk %}Editar{% else %}Registrar{% endif %}
+              </a>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="d-flex flex-column align-items-center justify-content-center p-5 text-center text-white-50">
+      <span class="material-symbols-outlined fs-1 mb-3" aria-hidden="true">check_circle</span>
+      <p class="fw-medium mb-0">
+        {% if filtro == 'pendientes' %}No hay tarjetas pendientes de pago.
+        {% elif filtro == 'pagados' %}No hay tarjetas pagadas aún.
+        {% else %}No hay registros de tarjetas.
+        {% endif %}
+      </p>
+    </div>
+    {% endif %}
+  </div>
+</div>
