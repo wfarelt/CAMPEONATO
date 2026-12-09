@@ -230,8 +230,8 @@ def sync_playoff_advancement(playoff):
                     blocked_rounds.update(_downstream_round_codes(round_code))
                     continue
             if tie.winner_id is None and matches and all(match.status == "finished" for match in matches):
-                home_goals, away_goals = get_tie_aggregate(tie)
-                if home_goals != away_goals or tie.playoff.settings.sporting_advantage_on_tie or tie.decided_by_penalties:
+                home_score, away_score = get_tie_decision_score(tie)
+                if home_score != away_score or tie.playoff.settings.sporting_advantage_on_tie or tie.decided_by_penalties:
                     try:
                         tie = resolve_tie(tie)
                         stage_ties[tie_index] = tie
@@ -436,12 +436,27 @@ def get_tie_points(tie):
     return home_points, away_points
 
 
+def get_tie_decision_score(tie):
+    """Return points for repechage ties and aggregate goals for other playoff ties."""
+    if tie.playoff.phase == Playoff.REPECHAGE:
+        return get_tie_points(tie)
+    return get_tie_aggregate(tie)
+
+
+def get_playoff_decision_label(playoff):
+    return "puntos" if playoff.phase == Playoff.REPECHAGE else "global"
+
+
+def get_tie_decision_label(tie):
+    return get_playoff_decision_label(tie.playoff)
+
+
 def record_penalty_result(tie, home_penalties, away_penalties):
     with transaction.atomic():
         tie = PlayoffTie.objects.select_for_update().select_related("playoff__settings").get(pk=tie.pk)
         _validate_completed_tie(tie)
-        if get_tie_aggregate(tie)[0] != get_tie_aggregate(tie)[1]:
-            raise ValidationError("Los penales solo aplican cuando el marcador global está empatado.")
+        if get_tie_decision_score(tie)[0] != get_tie_decision_score(tie)[1]:
+            raise ValidationError(f"Los penales solo aplican cuando la llave está empatada en {get_tie_decision_label(tie)}.")
         if not tie.playoff.settings.penalties_on_aggregate_tie or home_penalties == away_penalties:
             raise ValidationError("El resultado de penales no es valido para estos playoffs.")
         tie.home_penalties, tie.away_penalties = home_penalties, away_penalties
@@ -467,14 +482,14 @@ def calculate_tie_winner(tie):
     if any(match.status != "finished" for match in matches):
         return None
 
-    home_goals, away_goals = get_tie_aggregate(tie)
-    if home_goals == away_goals:
+    home_score, away_score = get_tie_decision_score(tie)
+    if home_score == away_score:
         if tie.playoff.settings.sporting_advantage_on_tie:
             return tie.home_team
         if tie.decided_by_penalties and tie.home_penalties is not None and tie.away_penalties is not None:
             return tie.home_team if tie.home_penalties > tie.away_penalties else tie.away_team
         return None
-    return tie.home_team if home_goals > away_goals else tie.away_team
+    return tie.home_team if home_score > away_score else tie.away_team
 
 
 def _resolve_tie(tie, *, confirm_result_change):
@@ -484,7 +499,9 @@ def _resolve_tie(tie, *, confirm_result_change):
         previous_winner_id = tie.winner_id
         winner = calculate_tie_winner(tie)
         if winner is None and previous_winner_id is None:
-            raise ValidationError("La llave está empatada en el marcador global y requiere definición por penales.")
+            raise ValidationError(
+                f"La llave está empatada en {get_tie_decision_label(tie)} y requiere definición por penales."
+            )
 
         winner_changed = previous_winner_id != (winner.pk if winner else None)
         downstream_conflict = has_conflicting_downstream_slot(tie, winner)

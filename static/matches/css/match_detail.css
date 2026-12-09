@@ -1,0 +1,33 @@
+.match-detail-shell {
+  max-width: 64rem;
+  margin-inline: auto;
+}
+
+.print-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1055;
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.print-modal-dialog {
+  width: min(100%, 32rem);
+}
+
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  body * { visibility: hidden !important; }
+  #planilla-print,
+  #planilla-print * { visibility: visible !important; }
+  #planilla-print {
+    display: block !important;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+  }
+  body.print-without-player-numbers #planilla-print .print-player-number,
+  body.print-without-registration #planilla-print .print-registration {
+    visibility: hidden !important;
+  }
+}

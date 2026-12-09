@@ -262,6 +262,27 @@ class MatchServicesTests(TestCase):
         self.assertContains(response, "Away Print Player")
         self.assertContains(response, 'class="print-modal-overlay d-none align-items-center justify-content-center p-3"')
         self.assertContains(response, 'class="form-check-input flex-shrink-0"')
+        self.assertContains(response, 'matches/css/match_detail.css')
+        self.assertContains(response, 'matches/js/match_detail.js')
+        self.assertNotContains(response, 'id="include-registration"')
+
+    def test_match_detail_registration_print_option_requires_financial_access(self):
+        tournament = Tournament.objects.create(name="Registration Print League", season="2026", category="seniors")
+        organizer = User.objects.create_user(username="registration-print-organizer", password="secret", role="ORGANIZER")
+        tournament.organizers.add(organizer)
+        self.matchday.tournament = tournament
+        self.matchday.save(update_fields=["tournament"])
+        self.client.force_login(organizer)
+
+        response = self.client.get(
+            reverse("match_detail", kwargs={"match_slug": self.finished_match.slug}),
+            {"category": "seniors", "tournament": tournament.pk},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="include-registration"')
+        self.assertContains(response, 'class="print-registration"')
+        self.assertContains(response, f'data-summary-url="{reverse("match_registration_summary", kwargs={"match_slug": self.finished_match.slug})}"')
 
     def test_match_result_renders_bootstrap_controls_for_organizer(self):
         Player.objects.create(team=self.team_a, name="Home Event Player", number=7, position="FW")

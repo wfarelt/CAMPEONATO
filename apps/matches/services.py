@@ -4,7 +4,13 @@ from django.db.models import Q, Sum, Count
 
 from apps.matches.models import Match, MatchEvent
 from apps.playoffs.models import Playoff, PlayoffMatch, PlayoffTie
-from apps.playoffs.services import get_tie_aggregate, get_tie_match, get_teams_classified
+from apps.playoffs.services import (
+	get_tie_aggregate,
+	get_tie_decision_label,
+	get_tie_decision_score,
+	get_tie_match,
+	get_teams_classified,
+)
 from apps.sponsors.models import Sponsor
 from apps.standings.services import build_standings
 from apps.standings.selectors import get_last_results
@@ -301,6 +307,7 @@ def build_home_playoff_context(category, tournament=None):
 		first_leg = get_tie_match(tie, PlayoffMatch.FIRST) or get_tie_match(tie, PlayoffMatch.SINGLE)
 		second_leg = get_tie_match(tie, PlayoffMatch.SECOND)
 		home_goals, away_goals = get_tie_aggregate(tie)
+		home_decision_score, away_decision_score = get_tie_decision_score(tie)
 
 		def score_for(match, team):
 			if not match or match.status != "finished":
@@ -327,6 +334,9 @@ def build_home_playoff_context(category, tournament=None):
 				"away_second_score": score_for(second_leg, tie.away_team) if tie.away_team else "—",
 				"home_aggregate": home_goals,
 				"away_aggregate": away_goals,
+				"home_decision_score": home_decision_score,
+				"away_decision_score": away_decision_score,
+				"decision_label": get_tie_decision_label(tie),
 				"winner": tie.winner.name if tie.winner else None,
 				"decided_by_penalties": tie.decided_by_penalties,
 				"home_penalties": tie.home_penalties,

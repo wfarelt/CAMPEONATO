@@ -13,7 +13,7 @@ from apps.matches.forms import MatchEventForm, MatchResultForm
 from apps.matches.models import Match, MatchEvent
 from apps.payments.models import RegistrationAccount
 from apps.matches.services import build_home_context, build_matches_context, build_statistics_context
-from apps.playoffs.services import get_tie_aggregate, get_tie_matches, resolve_tie
+from apps.playoffs.services import get_tie_decision_label, get_tie_decision_score, get_tie_matches, resolve_tie
 from apps.teams.models import Player
 from apps.tournaments.forms import HomepageChampionshipForm
 from apps.notifications.services import create_and_dispatch_notification
@@ -242,15 +242,15 @@ def match_result_view(request, match_slug):
                     tie = playoff_link.tie
                     tie_matches = get_tie_matches(tie)
                     if tie_matches and all(tie_match.status == "finished" for tie_match in tie_matches):
-                        home_goals, away_goals = get_tie_aggregate(tie)
+                        home_score, away_score = get_tie_decision_score(tie)
                         if (
-                            home_goals == away_goals
+                            home_score == away_score
                             and tie.playoff.settings.penalties_on_aggregate_tie
                             and not tie.playoff.settings.sporting_advantage_on_tie
                         ):
                             messages.warning(
                                 request,
-                                "La llave quedó empatada en el marcador global. Registra los penales desde el cuadro de playoffs.",
+                                f"La llave quedó empatada en {get_tie_decision_label(tie)}. Registra los penales desde el cuadro de playoffs.",
                             )
                             return redirect(f"{reverse('playoffs')}?{_tournament_query(category, tie.playoff.tournament)}")
                         try:

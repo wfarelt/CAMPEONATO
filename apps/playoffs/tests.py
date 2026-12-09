@@ -15,6 +15,7 @@ from apps.playoffs.services import (
     get_league_settings,
     get_teams_classified,
     get_tie_aggregate,
+    get_tie_decision_score,
     has_played_downstream_match,
     has_conflicting_downstream_slot,
     get_next_schedulable_round,
@@ -339,6 +340,47 @@ class PlayoffGenerationTests(TestCase):
         self.assertEqual(get_tie_aggregate(tie), (1, 1))
         with self.assertRaises(ValidationError):
             resolve_tie(tie)
+
+        resolved_tie = record_penalty_result(tie, 5, 4)
+        self.assertEqual(resolved_tie.winner, tie.home_team)
+
+    def test_repechage_uses_match_points_and_penalties_when_points_are_tied(self):
+        playoff = Playoff.objects.create(
+            category="seniors",
+            settings=self.settings,
+            phase=Playoff.REPECHAGE,
+        )
+        tie = PlayoffTie.objects.create(
+            playoff=playoff,
+            round=PlayoffTie.REPECHAGE_ROUND,
+            position=1,
+            home_team=self.teams[0],
+            away_team=self.teams[1],
+        )
+        first_leg = Match.objects.create(
+            home_team=tie.home_team,
+            away_team=tie.away_team,
+            home_score=1,
+            away_score=0,
+            date=date(2026, 6, 1),
+            time=time(10, 0),
+            status="finished",
+        )
+        second_leg = Match.objects.create(
+            home_team=tie.away_team,
+            away_team=tie.home_team,
+            home_score=5,
+            away_score=0,
+            date=date(2026, 6, 8),
+            time=time(10, 0),
+            status="finished",
+        )
+        PlayoffMatch.objects.create(tie=tie, match=first_leg, leg=PlayoffMatch.FIRST)
+        PlayoffMatch.objects.create(tie=tie, match=second_leg, leg=PlayoffMatch.SECOND)
+
+        self.assertEqual(get_tie_aggregate(tie), (1, 5))
+        self.assertEqual(get_tie_decision_score(tie), (3, 3))
+        self.assertIsNone(calculate_tie_winner(tie))
 
         resolved_tie = record_penalty_result(tie, 5, 4)
         self.assertEqual(resolved_tie.winner, tie.home_team)

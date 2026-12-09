@@ -29,7 +29,7 @@ class PlayoffSettingsForm(forms.ModelForm):
             "third_place_match": "Incluir partido por el tercer puesto",
             "playoffs_home_and_away": "Rondas a ida y vuelta",
             "final_home_and_away": "Final a ida y vuelta",
-            "penalties_on_aggregate_tie": "Resolver empate global por penales",
+            "penalties_on_aggregate_tie": "Resolver empate de la llave por penales",
             "sporting_advantage_on_tie": "Usar ventaja deportiva en empate",
             "replay_on_aggregate_tie": "Permitir partido de desempate",
         }

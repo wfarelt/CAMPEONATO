@@ -72,7 +72,7 @@
 
         <div class="alert alert-warning mt-4 mb-0" role="note">
             {% if penalties_enabled %}
-            Si la llave queda empatada en puntos, el organizador podrá registrar los penales al finalizar todos los partidos.
+            Si la llave queda empatada en {{ tie_decision_label }}, el organizador podrá registrar los penales al finalizar todos los partidos.
             {% else %}
             El desempate por penales está desactivado en la configuración de esta categoría.
             {% endif %}

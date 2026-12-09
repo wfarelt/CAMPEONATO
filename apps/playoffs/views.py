@@ -12,6 +12,9 @@ from apps.playoffs.services import (
     generate_playoff,
     generate_playoff_with_repechage,
     get_tie_aggregate,
+    get_tie_decision_label,
+    get_tie_decision_score,
+    get_playoff_decision_label,
     get_tie_match,
     get_tie_matches,
     get_next_schedulable_round,
@@ -109,6 +112,7 @@ def playoffs_view(request):
             first_leg = get_tie_match(tie, PlayoffMatch.FIRST) or get_tie_match(tie, PlayoffMatch.SINGLE)
             second_leg = get_tie_match(tie, PlayoffMatch.SECOND)
             home_goals, away_goals = get_tie_aggregate(tie)
+            home_decision_score, away_decision_score = get_tie_decision_score(tie)
 
             def score_for(match, team):
                 if not match or match.status != "finished" or not team:
@@ -122,7 +126,7 @@ def playoffs_view(request):
             needs_penalties = (
                 bool(matches)
                 and all(match.status == "finished" for match in matches)
-                and home_goals == away_goals
+                and home_decision_score == away_decision_score
                 and tie.winner_id is None
                 and playoff_obj.settings.penalties_on_aggregate_tie
                 and not playoff_obj.settings.sporting_advantage_on_tie
@@ -145,6 +149,9 @@ def playoffs_view(request):
                     "matches": matches,
                     "home_aggregate": home_goals,
                     "away_aggregate": away_goals,
+                    "home_decision_score": home_decision_score,
+                    "away_decision_score": away_decision_score,
+                    "decision_label": get_tie_decision_label(tie),
                     "needs_penalties": needs_penalties,
                     "winner_changed": winner_changed,
                     "downstream_locked": has_played_downstream_match(tie) if winner_changed else False,
@@ -292,6 +299,7 @@ def schedule_playoff_round_view(request, round_code):
             "round_ties": round_ties,
             "form": form,
             "penalties_enabled": playoff.settings.penalties_on_aggregate_tie,
+            "tie_decision_label": get_playoff_decision_label(playoff),
         },
     )
 
@@ -321,13 +329,16 @@ def record_playoff_penalties_view(request, tie_id):
 
     form = PlayoffPenaltiesForm(request.POST)
     matches = get_tie_matches(tie)
-    home_goals, away_goals = get_tie_aggregate(tie)
+    home_score, away_score = get_tie_decision_score(tie)
     if not matches or any(match.status != "finished" for match in matches):
         messages.error(request, "Finaliza todos los partidos de la llave antes de registrar los penales.")
     elif tie.winner_id:
         messages.error(request, "Esta llave ya tiene un equipo clasificado.")
-    elif home_goals != away_goals:
-        messages.error(request, "Solo se registran penales cuando el marcador global de la llave está empatado.")
+    elif home_score != away_score:
+        messages.error(
+            request,
+            f"Solo se registran penales cuando la llave está empatada en {get_tie_decision_label(tie)}.",
+        )
     elif not form.is_valid():
         for error in form.non_field_errors():
             messages.error(request, error)

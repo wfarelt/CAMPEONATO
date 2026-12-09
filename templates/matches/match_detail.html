@@ -5,40 +5,7 @@
 {% block header_title %}Detalle de Partido{% endblock %}
 
 {% block styles %}
-<style>
-  .match-detail-shell {
-    max-width: 64rem;
-    margin-inline: auto;
-  }
-
-  .print-modal-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 1055;
-    background: rgba(0, 0, 0, 0.72);
-  }
-
-  .print-modal-dialog {
-    width: min(100%, 32rem);
-  }
-
-  @media print {
-    @page { size: A4 landscape; margin: 10mm; }
-    body * { visibility: hidden !important; }
-    #planilla-print,
-    #planilla-print * { visibility: visible !important; }
-    #planilla-print {
-      display: block !important;
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100%;
-    }
-    body.print-without-player-numbers #planilla-print .print-player-number {
-      visibility: hidden !important;
-    }
-  }
-</style>
+<link rel="stylesheet" href="{% static 'matches/css/match_detail.css' %}">
 {% endblock %}
 
 {% block content %}
@@ -109,7 +76,7 @@
 <div id="print-modal" class="print-modal-overlay d-none align-items-center justify-content-center p-3" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="print-modal-title" tabindex="-1">
   <div class="print-modal-dialog app-surface border rounded-3 p-3 p-md-4 shadow">
     <h2 id="print-modal-title" class="h5 fw-bold">Imprimir planilla</h2>
-    <p class="small text-white-50 mt-2">¿Deseas incluir los números de camiseta de los jugadores?</p>
+    <p class="small text-white-50 mt-2">Selecciona qué información deseas incluir en la impresión.</p>
     {% if financial_access %}<div id="financial-error" class="alert alert-danger d-none" role="alert"></div>{% endif %}
     <label class="app-surface border rounded-3 p-3 mt-3 d-flex align-items-center justify-content-between gap-3" for="include-player-numbers">
       <span>
@@ -118,6 +85,15 @@
       </span>
       <input id="include-player-numbers" type="checkbox" class="form-check-input flex-shrink-0">
     </label>
+    {% if financial_access %}
+    <label class="app-surface border rounded-3 p-3 mt-3 d-flex align-items-center justify-content-between gap-3" for="include-registration">
+      <span>
+        <span class="d-block fw-semibold">Incluir información de inscripción</span>
+        <span class="d-block small text-white-50 mt-1">Incluye el monto, lo pagado y el saldo de cada equipo.</span>
+      </span>
+      <input id="include-registration" type="checkbox" class="form-check-input flex-shrink-0">
+    </label>
+    {% endif %}
     <div class="d-flex justify-content-end gap-2 mt-4">
       <button type="button" id="close-print-modal" class="btn btn-outline-secondary">Cancelar</button>
       <button type="button" id="confirm-print" class="btn btn-secondary">Imprimir</button>
@@ -125,292 +101,13 @@
   </div>
 </div>
 
-<!-- Planilla de juego — solo impresión -->
-<div id="planilla-print" style="display:none; font-family:Arial,sans-serif; color:#000; font-size:10px;">
-
-  <!-- Logo y título -->
-  <table style="width:100%; border-collapse:collapse; margin-bottom:6px;">
-    <tr>
-      <td style="width:13%; text-align:center; vertical-align:middle; padding:2px;">
-        <img src="{{ site_branding.logo_url }}" style="height:75px; width:auto;" alt="{{ site_branding.league_name }}">
-      </td>
-      <td style="text-align:center; vertical-align:middle; padding:4px;">
-        <p style="margin:0; font-size:20px; font-weight:900; text-transform:uppercase; letter-spacing:1px;">{{ site_branding.league_name }}</p>
-        <p style="margin:3px 0 0; font-size:15px; font-weight:bold; text-transform:uppercase; letter-spacing:3px;">{{ site_branding.league_subtitle }}</p>
-        <p style="margin:5px 0 0; font-size:10px; font-weight:bold; text-transform:uppercase; letter-spacing:4px; border-top:2px solid #000; padding-top:4px;">PLANILLA DE JUEGO</p>
-      </td>
-      <td style="width:13%; text-align:center; vertical-align:middle; padding:2px;">
-        <img src="{{ site_branding.logo_url }}" style="height:75px; width:auto;" alt="{{ site_branding.league_name }}">
-      </td>
-    </tr>
-  </table>
-
-  <!-- Encabezado -->
-  <table style="width:100%; border-collapse:collapse; font-size:10px; margin-bottom:4px;">
-    <tr>
-      <td style="border:1px solid #000; padding:3px; width:40%;">CATEGORIA: <strong>FUERZA LIBRE</strong> &nbsp;&nbsp;&nbsp; CANCHA: <strong>{{ match.get_court_display }}</strong></td>
-      <td style="border:1px solid #000; padding:3px; width:30%;">Hora de Fixture: ___________________</td>
-      <td style="border:1px solid #000; padding:3px; width:30%;">FISCAL: ___________________</td>
-    </tr>
-    <tr>
-      <td colspan="2" style="border:1px solid #000; padding:3px;">Fecha <strong>{{ match.date|date:"d" }}</strong> de <strong>{{ match.date|date:"F" }}</strong> de 20<strong>{{ match.date|date:"y" }}</strong></td>
-      <td style="border:1px solid #000; padding:3px;">Árbitro del partido: ___________________</td>
-    </tr>
-  </table>
-
-  <!-- Equipos lado a lado -->
-  <table style="width:100%; border-collapse:collapse;">
-
-    <!-- FILA 1: Lista de jugadores -->
-    <tr style="vertical-align:top;">
-
-      <!-- EQUIPO LOCAL — jugadores -->
-      <td style="width:49.5%;">
-        <table style="width:100%; border-collapse:collapse; font-size:9px;">
-          <tr>
-            <td colspan="5" style="border:1px solid #000; padding:3px; font-weight:bold; font-size:10px;">EQUIPO: {{ match.home_team.name }}</td>
-            <td style="border:1px solid #000; padding:3px; text-align:center; font-weight:bold;">Goles</td>
-          </tr>
-          <tr style="background:#e0e0e0; font-weight:bold; text-align:center;">
-            <td style="border:1px solid #000; padding:2px; width:14%;">Carnet</td>
-            <td style="border:1px solid #000; padding:2px; width:7%;">No.</td>
-            <td style="border:1px solid #000; padding:2px; text-align:left; width:55%;">Nombre y Apellidos</td>
-            <td style="border:1px solid #000; padding:2px; width:8%;">T.A.</td>
-            <td style="border:1px solid #000; padding:2px; width:8%;">T.R.</td>
-            <td style="border:1px solid #000; padding:2px; width:8%;">Goles</td>
-          </tr>
-          {% for player in home_players %}
-          <tr>
-            <td style="border:1px solid #000; padding:2px; height:16px;">{{ player.ci|default:"" }}</td>
-            <td style="border:1px solid #000; padding:2px; text-align:center;"><span class="print-player-number">{{ player.number|default:"" }}</span></td>
-            <td style="border:1px solid #000; padding:2px;">{{ player.name }}{% if player.is_reinforcement %} <strong>R</strong>{% endif %}{% if player.is_sub35 %} <strong>SUB35</strong>{% endif %}</td>
-            <td style="border:1px solid #000; padding:2px;"></td>
-            <td style="border:1px solid #000; padding:2px;"></td>
-            <td style="border:1px solid #000; padding:2px;"></td>
-          </tr>
-          {% endfor %}
-          {% for i in home_padding %}
-          <tr>
-            <td style="border:1px solid #000; padding:2px; height:16px;"></td>
-            <td style="border:1px solid #000; padding:2px;"></td>
-            <td style="border:1px solid #000; padding:2px;"></td>
-            <td style="border:1px solid #000; padding:2px;"></td>
-            <td style="border:1px solid #000; padding:2px;"></td>
-            <td style="border:1px solid #000; padding:2px;"></td>
-          </tr>
-          {% endfor %}
-        </table>
-      </td>
-
-      <td style="width:1%;"></td>
-
-      <!-- EQUIPO VISITANTE — jugadores -->
-      <td style="width:49.5%;">
-        <table style="width:100%; border-collapse:collapse; font-size:9px;">
-          <tr>
-            <td colspan="5" style="border:1px solid #000; padding:3px; font-weight:bold; font-size:10px;">EQUIPO: {{ match.away_team.name }}</td>
-            <td style="border:1px solid #000; padding:3px; text-align:center; font-weight:bold;">Goles</td>
-          </tr>
-          <tr style="background:#e0e0e0; font-weight:bold; text-align:center;">
-            <td style="border:1px solid #000; padding:2px; width:14%;">Carnet</td>
-            <td style="border:1px solid #000; padding:2px; width:7%;">No.</td>
-            <td style="border:1px solid #000; padding:2px; text-align:left; width:55%;">Nombre y Apellidos</td>
-            <td style="border:1px solid #000; padding:2px; width:8%;">T.A.</td>
-            <td style="border:1px solid #000; padding:2px; width:8%;">T.R.</td>
-            <td style="border:1px solid #000; padding:2px; width:8%;">Goles</td>
-          </tr>
-          {% for player in away_players %}
-          <tr>
-            <td style="border:1px solid #000; padding:2px; height:16px;">{{ player.ci|default:"" }}</td>
-            <td style="border:1px solid #000; padding:2px; text-align:center;"><span class="print-player-number">{{ player.number|default:"" }}</span></td>
-            <td style="border:1px solid #000; padding:2px;">{{ player.name }}{% if player.is_reinforcement %} <strong>R</strong>{% endif %}{% if player.is_sub35 %} <strong>SUB35</strong>{% endif %}</td>
-            <td style="border:1px solid #000; padding:2px;"></td>
-            <td style="border:1px solid #000; padding:2px;"></td>
-            <td style="border:1px solid #000; padding:2px;"></td>
-          </tr>
-          {% endfor %}
-          {% for i in away_padding %}
-          <tr>
-            <td style="border:1px solid #000; padding:2px; height:16px;"></td>
-            <td style="border:1px solid #000; padding:2px;"></td>
-            <td style="border:1px solid #000; padding:2px;"></td>
-            <td style="border:1px solid #000; padding:2px;"></td>
-            <td style="border:1px solid #000; padding:2px;"></td>
-            <td style="border:1px solid #000; padding:2px;"></td>
-          </tr>
-          {% endfor %}
-        </table>
-      </td>
-
-    </tr>
-
-    <!-- FILA 2: Bloque de firma/resultado — siempre al mismo nivel en ambos equipos -->
-    <tr style="vertical-align:top;">
-
-      <!-- BLOQUE LOCAL -->
-      <td style="width:49.5%; padding-top:4px;">
-        <table style="width:100%; border-collapse:collapse; font-size:9px;">
-          <tr>
-            <td style="border:1px solid #000; padding:4px; width:30%; height:65px; vertical-align:top;">
-              <strong>Presentó balón:</strong><br>
-              <span style="display:inline-block; width:11px; height:11px; border:1px solid #000; vertical-align:middle; margin-right:3px;"></span> <strong>SI</strong>
-              &nbsp;
-              <span style="display:inline-block; width:11px; height:11px; border:1px solid #000; vertical-align:middle; margin-right:3px;"></span> <strong>NO</strong>
-            </td>
-            <td style="border:1px solid #000; padding:4px; width:40%; height:65px; text-align:center; vertical-align:bottom;">
-              Firma del Capitán
-            </td>
-            <td style="border:1px solid #000; padding:4px; width:30%; height:65px; vertical-align:top;">
-              <strong>Resultado Final:</strong><br><br><br>
-            </td>
-          </tr>
-          <tr>
-            <td colspan="3" style="border:1px solid #000; padding:4px; height:45px; vertical-align:top;">
-              <strong>Observaciones:</strong>
-              {% if financial_access %}
-              <div id="home-financial-summary">{% if home_registration_account %}
-                Inscripción: Bs {{ home_registration_account.agreed_amount|floatformat:2 }} |
-                Pagado: Bs {{ home_registration_account.total_paid|floatformat:2 }} |
-                Saldo: Bs {{ home_registration_account.balance|floatformat:2 }}
-                <strong style="color:{% if home_registration_account.payment_status == 'PAGADO' %}#146c43{% elif home_registration_account.payment_status == 'PARCIAL' %}#997404{% else %}#b02a37{% endif %};">({{ home_registration_account.payment_status }})</strong>
-              {% endif %}</div>
-              {% endif %}
-            </td>
-          </tr>
-        </table>
-      </td>
-
-      <td style="width:1%;"></td>
-
-      <!-- BLOQUE VISITANTE -->
-      <td style="width:49.5%; padding-top:4px;">
-        <table style="width:100%; border-collapse:collapse; font-size:9px;">
-          <tr>
-            <td style="border:1px solid #000; padding:4px; width:30%; height:65px; vertical-align:top;">
-              <strong>Presentó balón:</strong><br>
-              <span style="display:inline-block; width:11px; height:11px; border:1px solid #000; vertical-align:middle; margin-right:3px;"></span> <strong>SI</strong>
-              &nbsp;
-              <span style="display:inline-block; width:11px; height:11px; border:1px solid #000; vertical-align:middle; margin-right:3px;"></span> <strong>NO</strong>
-            </td>
-            <td style="border:1px solid #000; padding:4px; width:40%; height:65px; text-align:center; vertical-align:bottom;">
-              Firma del Capitán
-            </td>
-            <td style="border:1px solid #000; padding:4px; width:30%; height:65px; vertical-align:top;">
-              <strong>Resultado Final:</strong><br><br><br>
-            </td>
-          </tr>
-          <tr>
-            <td colspan="3" style="border:1px solid #000; padding:4px; height:45px; vertical-align:top;">
-              <strong>Observaciones:</strong>
-              {% if financial_access %}
-              <div id="away-financial-summary">{% if away_registration_account %}
-                Inscripción: Bs {{ away_registration_account.agreed_amount|floatformat:2 }} |
-                Pagado: Bs {{ away_registration_account.total_paid|floatformat:2 }} |
-                Saldo: Bs {{ away_registration_account.balance|floatformat:2 }}
-                <strong style="color:{% if away_registration_account.payment_status == 'PAGADO' %}#146c43{% elif away_registration_account.payment_status == 'PARCIAL' %}#997404{% else %}#b02a37{% endif %};">({{ away_registration_account.payment_status }})</strong>
-              {% endif %}</div>
-              {% endif %}
-            </td>
-          </tr>
-        </table>
-      </td>
-
-    </tr>
-  </table>
-</div>
+{% include "matches/partials/match_detail_print.html" %}
 {% endblock %}
 
 {% block scripts %}
-<script>
-  (() => {
-    const openButton = document.getElementById("open-print-modal");
-    const modal = document.getElementById("print-modal");
-    const closeButton = document.getElementById("close-print-modal");
-    const confirmButton = document.getElementById("confirm-print");
-    const includeNumbers = document.getElementById("include-player-numbers");
-    {% if financial_access %}
-    const financialError = document.getElementById("financial-error");
-    const summaryUrl = "{% url 'match_registration_summary' match.slug %}";
-    let summarySequence = 0;
-    const renderSummary = (id, account) => {
-      const target = document.getElementById(id);
-      target.replaceChildren();
-      if (!account) return;
-      const format = (amount) => Number(amount).toLocaleString("es-BO", {minimumFractionDigits: 2, maximumFractionDigits: 2});
-      target.append(document.createTextNode(`Inscripción: Bs ${format(account.amount)} | Pagado: Bs ${format(account.paid)} | Saldo: Bs ${format(account.balance)} `));
-      const status = document.createElement("strong");
-      status.style.color = account.status === "PAGADO" ? "#146c43" : account.status === "PARCIAL" ? "#997404" : "#b02a37";
-      status.textContent = `(${account.status})`;
-      target.append(status);
-    };
-    const refreshSummary = async () => {
-      const sequence = ++summarySequence;
-      try {
-        const response = await fetch(summaryUrl, {credentials: "same-origin", cache: "no-store"});
-        if (!response.ok || !(response.headers.get("content-type") || "").includes("application/json")) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-        const data = await response.json();
-        if (sequence !== summarySequence) return false;
-        renderSummary("home-financial-summary", data.home);
-        renderSummary("away-financial-summary", data.away);
-        financialError.classList.add("d-none");
-        return true;
-      } catch (error) {
-        if (sequence !== summarySequence) return false;
-        console.error("No se pudo actualizar el resumen financiero.", error);
-        financialError.textContent = "No se pudo actualizar el resumen financiero. Inténtalo nuevamente antes de imprimir.";
-        financialError.classList.remove("d-none");
-        return false;
-      }
-    };
-    window.setInterval(() => {
-      if (modal.classList.contains("d-none")) refreshSummary();
-    }, 15000);
-    {% endif %}
-
-    if (!openButton || !modal || !closeButton || !confirmButton || !includeNumbers) {
-      return;
-    }
-
-    const closeModal = () => {
-      modal.classList.add("d-none");
-      modal.classList.remove("d-flex");
-      modal.setAttribute("aria-hidden", "true");
-      openButton.focus();
-    };
-
-    openButton.addEventListener("click", () => {
-      modal.classList.remove("d-none");
-      modal.classList.add("d-flex");
-      modal.setAttribute("aria-hidden", "false");
-      includeNumbers.focus();
-    });
-
-    closeButton.addEventListener("click", closeModal);
-    modal.addEventListener("click", (event) => {
-      if (event.target === modal) {
-        closeModal();
-      }
-    });
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && !modal.classList.contains("d-none")) {
-        closeModal();
-      }
-    });
-    confirmButton.addEventListener("click", async () => {
-      {% if financial_access %}
-      confirmButton.disabled = true;
-      const updated = await refreshSummary();
-      confirmButton.disabled = false;
-      if (!updated) return;
-      {% endif %}
-      document.body.classList.toggle("print-without-player-numbers", !includeNumbers.checked);
-      modal.classList.add("d-none");
-      modal.classList.remove("d-flex");
-      modal.setAttribute("aria-hidden", "true");
-      window.print();
-    });
-  })();
-</script>
+<script
+  src="{% static 'matches/js/match_detail.js' %}"
+  defer
+  {% if financial_access %}data-summary-url="{% url 'match_registration_summary' match.slug %}"{% endif %}
+></script>
 {% endblock %}

@@ -217,7 +217,7 @@
                         </div>
                         {% elif item.needs_penalties %}
                         <div class="alert alert-warning rounded-0 mb-0">
-                            <p class="fw-semibold mb-1">Empate global: {{ item.home_aggregate }} - {{ item.away_aggregate }}</p>
+                            <p class="fw-semibold mb-1">Empate {{ item.decision_label }}: {{ item.home_decision_score }} - {{ item.away_decision_score }}</p>
                             <p class="small mb-0">Registra los penales para definir quién clasifica.</p>
                             {% if is_organizer %}
                             <form method="post" action="{% url 'record_playoff_penalties' item.tie.id %}?{{ category_query }}" class="row g-2 align-items-end mt-2">
