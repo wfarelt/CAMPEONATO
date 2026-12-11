@@ -1,7 +1,12 @@
 {% extends "core/base.html" %}
+{% load static %}
 
 {% block title %}Playoffs - {{ site_branding.league_name }}{% endblock %}
 {% block header_title %}Playoffs{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'playoffs/js/quarterfinal-arrangement.js' %}" defer></script>
+{% endblock %}
 
 {% block content %}
 <div class="container-fluid py-4">
@@ -148,6 +153,47 @@
             {% for phase_group in all_rounds %}
                 {% if phase_group.phase_label %}
                 <h2 class="h4 fw-bold mt-4 mb-3">{{ phase_group.phase_label }}</h2>
+                {% endif %}
+                {% if phase_group.can_edit_quarterfinals and is_organizer %}
+                <section class="app-surface border rounded-3 p-3 p-md-4 mb-4" aria-labelledby="quarterfinal-arrangement-title-{{ phase_group.playoff.pk }}">
+                    <div class="d-flex align-items-start gap-3 mb-3">
+                        <i class="bi bi-diagram-3 text-primary fs-4" aria-hidden="true"></i>
+                        <div>
+                            <h2 class="h5 fw-bold mb-1" id="quarterfinal-arrangement-title-{{ phase_group.playoff.pk }}">Acomodar cruces manualmente</h2>
+                            <p class="small text-white-50 mb-0">Selecciona los dos equipos de cada llave. Cada uno de los ocho clasificados debe aparecer una sola vez.</p>
+                        </div>
+                    </div>
+                    <form method="post" action="{% url 'update_quarterfinals' phase_group.playoff.pk %}?{{ category_query }}" data-quarterfinal-arrangement>
+                        {% csrf_token %}
+                        <div class="row row-cols-1 row-cols-lg-2 row-cols-xxl-4 g-3">
+                            {% for tie in phase_group.quarterfinal_ties %}
+                            <div class="col">
+                                <fieldset class="app-surface border rounded-3 p-3 h-100">
+                                    <legend class="float-none w-auto px-2 fs-6 fw-bold text-white">Llave {{ tie.position }}</legend>
+                                    <label class="form-label small fw-semibold" for="quarterfinal-home-{{ phase_group.playoff.pk }}-{{ tie.position }}">Equipo local</label>
+                                    <select class="form-select bg-dark text-white border-secondary mb-3" id="quarterfinal-home-{{ phase_group.playoff.pk }}-{{ tie.position }}" name="home_{{ tie.position }}" data-quarterfinal-team-select required>
+                                        {% for team in phase_group.quarterfinal_teams %}
+                                        <option value="{{ team.pk }}" {% if tie.home_team_id == team.pk %}selected{% endif %}>{{ team.name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                    <label class="form-label small fw-semibold" for="quarterfinal-away-{{ phase_group.playoff.pk }}-{{ tie.position }}">Equipo visitante</label>
+                                    <select class="form-select bg-dark text-white border-secondary" id="quarterfinal-away-{{ phase_group.playoff.pk }}-{{ tie.position }}" name="away_{{ tie.position }}" data-quarterfinal-team-select required>
+                                        {% for team in phase_group.quarterfinal_teams %}
+                                        <option value="{{ team.pk }}" {% if tie.away_team_id == team.pk %}selected{% endif %}>{{ team.name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </fieldset>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <p class="small text-warning mt-3 mb-0" data-quarterfinal-arrangement-feedback role="status" aria-live="polite"></p>
+                        <div class="d-flex justify-content-end mt-3">
+                            <button class="btn btn-primary d-inline-flex align-items-center gap-2" type="submit">
+                                <i class="bi bi-check2-circle" aria-hidden="true"></i>Guardar cruces
+                            </button>
+                        </div>
+                    </form>
+                </section>
                 {% endif %}
                 <div class="row row-cols-1 row-cols-lg-2 row-cols-xxl-4 g-3">
                 {% for round in phase_group.rounds %}

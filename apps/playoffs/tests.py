@@ -700,6 +700,40 @@ class PlayoffGenerationTests(TestCase):
         self.assertEqual(MatchDay.objects.filter(category="seniors", date=date(2026, 6, 15)).count(), 1)
         self.assertEqual(MatchDay.objects.filter(category="seniors", date=date(2026, 6, 22)).count(), 1)
 
+    def test_organizer_can_schedule_both_legs_on_the_same_day(self):
+        playoff = generate_playoff("seniors", date(2026, 6, 1), time(10, 0))
+        for tie in playoff.ties.filter(round=PlayoffTie.QUARTERFINAL):
+            match = tie.first_leg
+            match.home_score, match.away_score = 2, 0
+            match.status = "finished"
+            match.save()
+            resolve_tie(tie)
+
+        organizer = User.objects.create_user(username="same-day-organizer", password="secret", role="ORGANIZER")
+        self.client.force_login(organizer)
+        same_day = date(2026, 6, 15)
+        response = self.client.post(
+            reverse("schedule_playoff_round", args=[PlayoffTie.SEMIFINAL]),
+            {
+                "match_date": same_day.isoformat(),
+                "match_time": "10:00",
+                "court": Match.COURT_1,
+                "format": "home_and_away",
+                "second_leg_date": same_day.isoformat(),
+                "second_leg_time": "16:00",
+            },
+            query_params={"category": "seniors"},
+        )
+
+        self.assertRedirects(response, f"{reverse('playoffs')}?category=seniors")
+        self.assertEqual(MatchDay.objects.filter(category="seniors", date=same_day).count(), 1)
+        matchday = MatchDay.objects.get(category="seniors", date=same_day)
+        self.assertEqual(matchday.description, "Semifinal (ida y vuelta)")
+        for tie in playoff.ties.filter(round=PlayoffTie.SEMIFINAL):
+            self.assertEqual(tie.first_leg.date, same_day)
+            self.assertEqual(tie.second_leg.date, same_day)
+            self.assertEqual(tie.first_leg.match_day_id, tie.second_leg.match_day_id)
+
     def test_organizer_can_generate_playoffs_from_the_view(self):
         organizer = User.objects.create_user(username="organizer", password="secret", role="ORGANIZER")
         self.client.force_login(organizer)
@@ -721,6 +755,155 @@ class PlayoffGenerationTests(TestCase):
 
         self.assertRedirects(response, f"{reverse('playoffs')}?category=seniors")
         self.assertEqual(PlayoffTie.objects.filter(playoff__category="seniors").count(), 8)
+
+    def test_organizer_can_manually_rearrange_quarterfinals_and_fixtures(self):
+        playoff = generate_playoff("seniors", date(2026, 6, 1), time(10, 0))
+        organizer = User.objects.create_user(username="draw-organizer", password="secret", role="ORGANIZER")
+        self.client.force_login(organizer)
+        quarterfinals = list(playoff.ties.filter(round=PlayoffTie.QUARTERFINAL).order_by("position"))
+        original_pairs = {
+            frozenset((tie.home_team_id, tie.away_team_id))
+            for tie in quarterfinals
+        }
+        team_ids = [tie.home_team_id for tie in quarterfinals] + [tie.away_team_id for tie in quarterfinals]
+        assignments = {
+            tie.position: (team_ids[index * 2], team_ids[index * 2 + 1])
+            for index, tie in enumerate(quarterfinals)
+        }
+        post_data = {"category": "seniors"}
+        for position, (home_id, away_id) in assignments.items():
+            post_data[f"home_{position}"] = home_id
+            post_data[f"away_{position}"] = away_id
+
+        page = self.client.get(reverse("playoffs"), {"category": "seniors"})
+        self.assertContains(page, "Acomodar cruces manualmente")
+        self.assertContains(page, "Guardar cruces")
+        response = self.client.post(
+            f"{reverse('update_quarterfinals', args=[playoff.pk])}?category=seniors",
+            post_data,
+        )
+
+        self.assertRedirects(response, f"{reverse('playoffs')}?category=seniors", fetch_redirect_response=False)
+        quarterfinals = list(playoff.ties.filter(round=PlayoffTie.QUARTERFINAL).order_by("position"))
+        new_pairs = {
+            frozenset((tie.home_team_id, tie.away_team_id))
+            for tie in quarterfinals
+        }
+        self.assertNotEqual(new_pairs, original_pairs)
+        self.assertEqual(
+            {team_id for pair in new_pairs for team_id in pair},
+            {team.pk for team in self.teams},
+        )
+        for tie in quarterfinals:
+            self.assertEqual(
+                (tie.home_team_id, tie.away_team_id),
+                assignments[tie.position],
+            )
+            match = tie.first_leg
+            self.assertEqual((match.home_team_id, match.away_team_id), (tie.home_team_id, tie.away_team_id))
+
+    def test_manual_rearrangement_updates_home_and_away_legs(self):
+        self.settings.playoffs_home_and_away = True
+        self.settings.save(update_fields=["playoffs_home_and_away"])
+        playoff = generate_playoff("seniors", date(2026, 6, 1), time(10, 0))
+        organizer = User.objects.create_user(username="draw-two-leg-organizer", password="secret", role="ORGANIZER")
+        self.client.force_login(organizer)
+        quarterfinals = list(playoff.ties.filter(round=PlayoffTie.QUARTERFINAL).order_by("position"))
+        team_ids = [tie.home_team_id for tie in quarterfinals] + [tie.away_team_id for tie in quarterfinals]
+        post_data = {"category": "seniors"}
+        for index, tie in enumerate(quarterfinals):
+            post_data[f"home_{tie.position}"] = team_ids[index * 2]
+            post_data[f"away_{tie.position}"] = team_ids[index * 2 + 1]
+
+        response = self.client.post(
+            f"{reverse('update_quarterfinals', args=[playoff.pk])}?category=seniors",
+            post_data,
+        )
+
+        self.assertRedirects(response, f"{reverse('playoffs')}?category=seniors", fetch_redirect_response=False)
+        for tie in playoff.ties.filter(round=PlayoffTie.QUARTERFINAL).order_by("position"):
+            self.assertEqual(
+                (tie.first_leg.home_team_id, tie.first_leg.away_team_id),
+                (tie.away_team_id, tie.home_team_id),
+            )
+            self.assertEqual(
+                (tie.second_leg.home_team_id, tie.second_leg.away_team_id),
+                (tie.home_team_id, tie.away_team_id),
+            )
+
+    def test_manual_rearrangement_rejects_reusing_a_qualified_team(self):
+        playoff = generate_playoff("seniors", date(2026, 6, 1), time(10, 0))
+        organizer = User.objects.create_user(username="draw-duplicate-organizer", password="secret", role="ORGANIZER")
+        self.client.force_login(organizer)
+        quarterfinals = list(playoff.ties.filter(round=PlayoffTie.QUARTERFINAL).order_by("position"))
+        team_ids = [team_id for tie in quarterfinals for team_id in (tie.home_team_id, tie.away_team_id)]
+        original_pairs = [(tie.home_team_id, tie.away_team_id) for tie in quarterfinals]
+        post_data = {"category": "seniors"}
+        for index, tie in enumerate(quarterfinals):
+            post_data[f"home_{tie.position}"] = team_ids[index * 2]
+            post_data[f"away_{tie.position}"] = team_ids[index * 2 + 1]
+        post_data["away_1"] = team_ids[0]
+
+        response = self.client.post(
+            f"{reverse('update_quarterfinals', args=[playoff.pk])}?category=seniors",
+            post_data,
+        )
+
+        self.assertRedirects(response, f"{reverse('playoffs')}?category=seniors", fetch_redirect_response=False)
+        self.assertEqual(
+            list(
+                playoff.ties.filter(round=PlayoffTie.QUARTERFINAL)
+                .order_by("position")
+                .values_list("home_team_id", "away_team_id")
+            ),
+            original_pairs,
+        )
+
+    def test_manual_rearrangement_is_hidden_and_rejected_after_a_quarterfinal_starts(self):
+        playoff = generate_playoff("seniors", date(2026, 6, 1), time(10, 0))
+        tie = playoff.ties.get(round=PlayoffTie.QUARTERFINAL, position=1)
+        match = tie.first_leg
+        match.status = "finished"
+        match.home_score = 1
+        match.save(update_fields=["status", "home_score"])
+        organizer = User.objects.create_user(username="draw-locked-organizer", password="secret", role="ORGANIZER")
+        self.client.force_login(organizer)
+
+        page = self.client.get(reverse("playoffs"), {"category": "seniors"})
+        self.assertNotContains(page, "Acomodar cruces manualmente")
+        response = self.client.post(
+            f"{reverse('update_quarterfinals', args=[playoff.pk])}?category=seniors",
+            {"category": "seniors"},
+        )
+
+        self.assertRedirects(response, f"{reverse('playoffs')}?category=seniors", fetch_redirect_response=False)
+        tie.refresh_from_db()
+        self.assertEqual((tie.home_team_id, tie.away_team_id), (match.home_team_id, match.away_team_id))
+
+    def test_non_organizer_cannot_manually_rearrange_quarterfinals(self):
+        playoff = generate_playoff("seniors", date(2026, 6, 1), time(10, 0))
+        player = User.objects.create_user(username="draw-player", password="secret", role="PLAYER")
+        self.client.force_login(player)
+        original_pairs = list(
+            playoff.ties.filter(round=PlayoffTie.QUARTERFINAL)
+            .order_by("position")
+            .values_list("home_team_id", "away_team_id")
+        )
+
+        response = self.client.post(
+            f"{reverse('update_quarterfinals', args=[playoff.pk])}?category=seniors",
+            {"category": "seniors"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(
+            list(
+                playoff.ties.filter(round=PlayoffTie.QUARTERFINAL)
+                .order_by("position")
+                .values_list("home_team_id", "away_team_id")
+            ),
+            original_pairs,
+        )
 
     def test_non_organizer_cannot_generate_playoffs(self):
         user = User.objects.create_user(username="player", password="secret", role="PLAYER")

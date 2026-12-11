@@ -5,7 +5,7 @@ from datetime import timedelta
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
-from apps.matches.models import Match
+from apps.matches.models import Match, MatchEvent, PointsAdjustment
 from apps.playoffs.models import LeagueSettings, Playoff, PlayoffMatch, PlayoffTie
 from apps.standings.services import build_standings
 from apps.teams.models import Team
@@ -66,6 +66,136 @@ def get_league_settings(category, tournament=None):
     }
     settings, _ = LeagueSettings.objects.get_or_create(tournament=tournament, defaults=defaults)
     return settings
+
+
+def _quarterfinals_available_for_editing(playoff, *, lock=False):
+    if not playoff.is_active:
+        return None
+
+    ties_query = playoff.ties.filter(round=PlayoffTie.QUARTERFINAL).order_by("position")
+    if lock:
+        ties_query = ties_query.select_for_update()
+    ties = list(ties_query.select_related("home_team", "away_team").prefetch_related("match_links__match"))
+    if len(ties) != 4:
+        return None
+
+    team_ids = []
+    linked_matches = []
+    link_counts = set()
+    for tie in ties:
+        if (
+            tie.is_bye
+            or not tie.home_team_id
+            or not tie.away_team_id
+            or tie.winner_id
+            or tie.loser_id
+            or tie.decided_by_penalties
+            or tie.home_penalties is not None
+            or tie.away_penalties is not None
+        ):
+            return None
+        team_ids.extend((tie.home_team_id, tie.away_team_id))
+
+        links = list(tie.match_links.all())
+        link_counts.add(len(links))
+        if len(links) not in (0, 1, 2):
+            return None
+        legs = {link.leg for link in links}
+        if links and legs not in ({PlayoffMatch.SINGLE}, {PlayoffMatch.FIRST, PlayoffMatch.SECOND}):
+            return None
+        linked_matches.extend(link.match for link in links)
+
+    if len(set(team_ids)) != 8 or len(link_counts) != 1:
+        return None
+    if any(
+        match.status != "scheduled" or match.home_score != 0 or match.away_score != 0
+        for match in linked_matches
+    ):
+        return None
+    if linked_matches and MatchEvent.objects.filter(match__in=linked_matches).exists():
+        return None
+    if linked_matches and PointsAdjustment.objects.filter(match__in=linked_matches).exists():
+        return None
+
+    downstream_rounds = (PlayoffTie.SEMIFINAL, PlayoffTie.FINAL, PlayoffTie.THIRD_PLACE)
+    if playoff.ties.filter(round__in=downstream_rounds).exclude(
+        home_team__isnull=True,
+        away_team__isnull=True,
+        winner__isnull=True,
+    ).exists():
+        return None
+    if PlayoffMatch.objects.filter(tie__playoff=playoff, tie__round__in=downstream_rounds).exists():
+        return None
+    return ties
+
+
+def can_edit_quarterfinals(playoff):
+    return _quarterfinals_available_for_editing(playoff) is not None
+
+
+def update_quarterfinals(playoff, assignments):
+    """Apply the organizer's quarterfinal pairings before any fixtures are played."""
+    with transaction.atomic():
+        ties = _quarterfinals_available_for_editing(playoff, lock=True)
+        if ties is None:
+            raise ValidationError(
+                "Solo se pueden cambiar los cruces con ocho equipos y antes de iniciar o registrar resultados."
+            )
+
+        if not isinstance(assignments, dict) or any(
+            not isinstance(pair, (tuple, list)) or len(pair) != 2
+            for pair in assignments.values()
+        ):
+            raise ValidationError("Selecciona dos equipos para cada llave de cuartos.")
+        try:
+            normalized_assignments = {
+                int(position): (int(pair[0]), int(pair[1]))
+                for position, pair in assignments.items()
+            }
+        except (AttributeError, IndexError, TypeError, ValueError):
+            raise ValidationError("Selecciona dos equipos para cada llave de cuartos.")
+
+        positions = {tie.position for tie in ties}
+        selected_team_ids = [
+            team_id
+            for pair in normalized_assignments.values()
+            for team_id in pair
+        ]
+        qualified_team_ids = {
+            team_id
+            for tie in ties
+            for team_id in (tie.home_team_id, tie.away_team_id)
+        }
+        if (
+            set(normalized_assignments) != positions
+            or len(selected_team_ids) != 8
+            or len(set(selected_team_ids)) != 8
+            or set(selected_team_ids) != qualified_team_ids
+        ):
+            raise ValidationError("Cada equipo clasificado debe aparecer una sola vez en las llaves.")
+
+        teams_by_id = {
+            team.pk: team
+            for tie in ties
+            for team in (tie.home_team, tie.away_team)
+        }
+        for tie in ties:
+            home_id, away_id = normalized_assignments[tie.position]
+            tie.home_team = teams_by_id[home_id]
+            tie.away_team = teams_by_id[away_id]
+            tie.save(update_fields=["home_team", "away_team", "updated_at"])
+
+            for link in tie.match_links.all():
+                match = link.match
+                if link.leg == PlayoffMatch.FIRST:
+                    match.home_team = tie.away_team
+                    match.away_team = tie.home_team
+                else:
+                    match.home_team = tie.home_team
+                    match.away_team = tie.away_team
+                match.slug = None
+                match.save(update_fields=["home_team", "away_team", "slug"])
+    return ties
 
 
 def generate_playoff(category, match_date, match_time, court=Match.COURT_1, second_leg_date=None, second_leg_time=None, tournament=None):
@@ -172,14 +302,24 @@ def _create_bracket(playoff, bracket_size, third_place_match, participants_count
 
 
 def _create_tie_matches(tie, category, home_team, away_team, match_date, match_time, court, home_and_away, second_leg_date, second_leg_time, tournament=None):
-    first_day = _get_match_day(category, match_date, tie.get_round_display() + (" (ida)" if home_and_away else ""), is_visible=True, tournament=tournament)
+    second_date = second_leg_date or match_date + timedelta(days=1)
+    if home_and_away and second_date == match_date:
+        first_description = tie.get_round_display() + " (ida y vuelta)"
+    else:
+        first_description = tie.get_round_display() + (" (ida)" if home_and_away else "")
+    first_day = _get_match_day(category, match_date, first_description, is_visible=True, tournament=tournament)
     if not home_and_away:
         match = Match.objects.create(home_team=home_team, away_team=away_team, match_day=first_day, date=match_date, time=match_time, court=court)
         PlayoffMatch.objects.create(tie=tie, match=match, leg=PlayoffMatch.SINGLE)
         return
 
-    second_date = second_leg_date or match_date + timedelta(days=1)
-    second_day = _get_match_day(category, second_date, tie.get_round_display() + " (vuelta)", is_visible=True, tournament=tournament)
+    second_day = first_day if second_date == match_date else _get_match_day(
+        category,
+        second_date,
+        tie.get_round_display() + " (vuelta)",
+        is_visible=True,
+        tournament=tournament,
+    )
     first = Match.objects.create(home_team=away_team, away_team=home_team, match_day=first_day, date=match_date, time=match_time, court=court)
     second = Match.objects.create(home_team=home_team, away_team=away_team, match_day=second_day, date=second_date, time=second_leg_time or match_time, court=court)
     PlayoffMatch.objects.bulk_create([PlayoffMatch(tie=tie, match=first, leg=PlayoffMatch.FIRST), PlayoffMatch(tie=tie, match=second, leg=PlayoffMatch.SECOND)])
@@ -333,7 +473,7 @@ def schedule_playoff_round(
         raise ValidationError("Esta ronda todavía no está lista para programarse.")
     if home_and_away and (not second_leg_date or not second_leg_time):
         raise ValidationError("Indica fecha y hora para el partido de vuelta.")
-    if home_and_away and second_leg_date <= match_date:
+    if home_and_away and second_leg_date < match_date:
         raise ValidationError("La fecha de vuelta debe ser posterior a la fecha de ida.")
 
     with transaction.atomic():

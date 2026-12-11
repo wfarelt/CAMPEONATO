@@ -9,6 +9,7 @@ from apps.core.categories import get_request_championship_category, get_request_
 from apps.playoffs.forms import PlayoffGenerationForm, PlayoffPenaltiesForm, PlayoffRoundScheduleForm, PlayoffSettingsForm
 from apps.playoffs.models import LeagueSettings, Playoff, PlayoffMatch, PlayoffTie
 from apps.playoffs.services import (
+    can_edit_quarterfinals,
     generate_playoff,
     generate_playoff_with_repechage,
     get_tie_aggregate,
@@ -26,6 +27,7 @@ from apps.playoffs.services import (
     record_penalty_result,
     schedule_playoff_round,
     sync_playoff_advancement,
+    update_quarterfinals,
 )
 from apps.users.permissions import can_manage_tournament, organizer_required
 
@@ -166,14 +168,50 @@ def playoffs_view(request):
             ties = ties_by_round.get(round_code, [])
             if ties:
                 playoff_rounds.append({"label": round_label, "ties": ties})
+
+        quarterfinals_editable = can_edit_quarterfinals(playoff_obj)
+        quarterfinal_ties = []
+        quarterfinal_teams = []
+        if quarterfinals_editable:
+            quarterfinal_ties = list(
+                playoff_obj.ties.filter(round=PlayoffTie.QUARTERFINAL)
+                .select_related("home_team", "away_team")
+                .order_by("position")
+            )
+            quarterfinal_teams = sorted(
+                {
+                    team
+                    for tie in quarterfinal_ties
+                    for team in (tie.home_team, tie.away_team)
+                },
+                key=lambda team: team.name.casefold(),
+            )
         
         # Add phase label if it's a two-phase playoff
         if len(all_playoffs) > 1:
             phase_label = "Fase de Repechaje" if playoff_obj.phase == Playoff.REPECHAGE else "Playoffs Finales"
-            all_rounds.append({"phase_label": phase_label, "rounds": playoff_rounds, "playoff": playoff_obj})
+            all_rounds.append(
+                {
+                    "phase_label": phase_label,
+                    "rounds": playoff_rounds,
+                    "playoff": playoff_obj,
+                    "can_edit_quarterfinals": quarterfinals_editable,
+                    "quarterfinal_ties": quarterfinal_ties,
+                    "quarterfinal_teams": quarterfinal_teams,
+                }
+            )
         else:
             # For single playoff, wrap in a phase-like structure for consistent template rendering
-            all_rounds.append({"phase_label": None, "rounds": playoff_rounds, "playoff": playoff_obj})
+            all_rounds.append(
+                {
+                    "phase_label": None,
+                    "rounds": playoff_rounds,
+                    "playoff": playoff_obj,
+                    "can_edit_quarterfinals": quarterfinals_editable,
+                    "quarterfinal_ties": quarterfinal_ties,
+                    "quarterfinal_teams": quarterfinal_teams,
+                }
+            )
     
     return render(
         request,
@@ -229,6 +267,42 @@ def confirm_playoff_result_change_view(request, tie_id):
             messages.success(request, f"Cuadro actualizado. Clasifica {updated_tie.winner.name}.")
         else:
             messages.warning(request, "La clasificación anterior fue invalidada. Define la llave según el reglamento.")
+    return redirect(redirect_url)
+
+
+@organizer_required
+def update_quarterfinals_view(request, playoff_id):
+    category = get_request_championship_category(request)
+    tournament = get_request_tournament(request, category)
+    playoff = get_object_or_404(
+        Playoff.objects.select_related("tournament"),
+        pk=playoff_id,
+        category=category,
+        tournament=tournament,
+        is_active=True,
+    )
+    redirect_url = f"{reverse('playoffs')}?category={category}"
+    if tournament:
+        redirect_url += f"&tournament={tournament.pk}"
+        if not can_manage_tournament(request.user, tournament):
+            return HttpResponseForbidden("No tienes permisos para administrar esta temporada.")
+    if request.method != "POST":
+        return redirect(redirect_url)
+
+    assignments = {}
+    for tie in playoff.ties.filter(round=PlayoffTie.QUARTERFINAL).order_by("position"):
+        assignments[tie.position] = (
+            request.POST.get(f"home_{tie.position}"),
+            request.POST.get(f"away_{tie.position}"),
+        )
+
+    try:
+        update_quarterfinals(playoff, assignments)
+    except ValidationError as error:
+        for error_message in error.messages:
+            messages.error(request, error_message)
+    else:
+        messages.success(request, "Los cruces de cuartos de final se actualizaron.")
     return redirect(redirect_url)
 
 
