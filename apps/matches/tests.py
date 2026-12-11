@@ -710,6 +710,20 @@ class MatchServicesTests(TestCase):
         self.assertContains(response, 'class="row row-cols-1 row-cols-lg-2 g-3"')
         self.assertContains(response, 'id="matchday-filter"')
 
+    def test_matches_page_renders_team_logos_in_finished_results(self):
+        self.team_a.logo = "team_logos/alpha.png"
+        self.team_a.save(update_fields=["logo"])
+        self.team_b.logo = "team_logos/beta.png"
+        self.team_b.save(update_fields=["logo"])
+        organizer = User.objects.create_user(username="matches-logos-organizer", password="secret", role="ORGANIZER")
+        self.client.force_login(organizer)
+
+        response = self.client.get(reverse("matches"), {"category": "seniors"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f'src="{self.team_a.logo.url}" alt="" class="match-result-logo"')
+        self.assertContains(response, f'src="{self.team_b.logo.url}" alt="" class="match-result-logo"')
+
     def test_build_matches_context_orders_pending_by_court_and_time(self):
         second_match = Match.objects.create(
             match_day=self.matchday,

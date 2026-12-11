@@ -1,30 +1,44 @@
 {% extends "core/base.html" %}
+{% load static %}
 
 {% block title %}Jornadas - Panel del Campeonato{% endblock %}
 
 {% block header_title %}Jornadas{% endblock %}
 
+{% block styles %}
+<link rel="stylesheet" href="{% static 'tournament/css/matchdays-list.css' %}" />
+{% endblock %}
+
 {% block content %}
-<section class="container-fluid app-page-content px-3 px-lg-4 py-4">
-    <div class="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-3 mb-4">
-        <div>
-            <p class="small text-secondary mb-1">Campeonato activo: {{ championship_category_label }}</p>
-            <h1 class="h3 fw-bold text-white mb-0">Jornadas</h1>
+<section class="container-fluid app-page-content matchdays-page px-3 px-lg-4 py-4">
+    <header class="matchdays-heading d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+        <div class="d-flex align-items-center gap-3">
+            <span class="matchdays-heading-icon" aria-hidden="true"><i class="bi bi-calendar3-week"></i></span>
+            <div>
+                <p class="matchdays-eyebrow mb-1">Campeonato activo · {{ championship_category_label }}</p>
+                <h1 class="h3 fw-bold text-white mb-1">Jornadas</h1>
+                <p class="matchdays-subtitle mb-0">Consulta las fechas y los partidos programados.</p>
+            </div>
         </div>
-        <div>
-            {% if user.is_organizer %}
-            <a href="{% url 'create_matchday' %}?{{ category_query }}" class="btn btn-primary d-inline-flex align-items-center gap-2">
-                <span class="material-symbols-outlined">add</span>
-                <span>Crear Nueva Jornada</span>
-            </a>
-            {% endif %}
-        </div>
-    </div>
+        {% if user.is_organizer %}
+        <a href="{% url 'create_matchday' %}?{{ category_query }}" class="btn btn-primary matchdays-create-button d-inline-flex align-items-center justify-content-center gap-2">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Crear jornada</span>
+        </a>
+        {% endif %}
+    </header>
 
     {% if matchdays %}
-        <div class="app-surface border rounded-3 overflow-hidden">
+        <div class="matchdays-panel app-surface border rounded-3 overflow-hidden">
+        <div class="matchdays-panel-heading d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 px-md-4 py-3">
+            <div>
+                <h2 class="h6 fw-bold text-white mb-1">Jornadas registradas</h2>
+                <p class="small text-secondary mb-0">Fechas y partidos del campeonato</p>
+            </div>
+            <span class="matchdays-total"><i class="bi bi-calendar-check" aria-hidden="true"></i>{{ matchdays|length }} jornada{{ matchdays|length|pluralize }}</span>
+        </div>
         <div class="table-responsive">
-            <table class="table table-hover align-middle app-table mb-0">
+            <table class="table table-hover align-middle app-table matchdays-table mb-0">
                 <thead>
                     <tr>
                         <th scope="col">Fecha</th>
@@ -37,29 +51,30 @@
                     {% for matchday in matchdays %}
                     <tr>
                         <td>
-                            <strong class="text-white text-nowrap">{{ matchday.date|date:"d/m/Y" }}</strong>
+                            <span class="matchday-date"><i class="bi bi-calendar-event" aria-hidden="true"></i><strong>{{ matchday.date|date:"d/m/Y" }}</strong></span>
                         </td>
                         <td>
                             {% if matchday.description %}
-                                <span>{{ matchday.description|truncatewords:8 }}</span>
+                                <span class="matchday-description">{{ matchday.description|truncatewords:8 }}</span>
                             {% else %}
                                 <span class="text-secondary fst-italic">Sin descripción</span>
                             {% endif %}
                         </td>
                         <td>
-                            <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis">
+                            <span class="matchday-match-count">
+                                <i class="bi bi-trophy" aria-hidden="true"></i>
                                 {{ matchday.matches.count }} {% if matchday.matches.count == 1 %}partido{% else %}partidos{% endif %}
                             </span>
                         </td>
                         <td>
-                            <div class="d-flex flex-wrap gap-2">
-                                <a href="{% url 'matchday_detail' matchday_slug=matchday.slug %}?{{ category_query }}" class="btn btn-sm btn-outline-secondary">
-                                    <span class="material-symbols-outlined align-middle">visibility</span>
+                            <div class="matchday-actions d-flex flex-wrap gap-2">
+                                <a href="{% url 'matchday_detail' matchday_slug=matchday.slug %}?{{ category_query }}" class="btn btn-sm btn-outline-light">
+                                    <i class="bi bi-eye" aria-hidden="true"></i>
                                     <span>Ver</span>
                                 </a>
                                 {% if user.is_organizer %}
                                 <a href="{% url 'edit_matchday' matchday_slug=matchday.slug %}?{{ category_query }}" class="btn btn-sm btn-outline-warning">
-                                    <span class="material-symbols-outlined align-middle">edit</span>
+                                    <i class="bi bi-pencil" aria-hidden="true"></i>
                                     <span>Editar</span>
                                 </a>
                                 {% endif %}
@@ -72,8 +87,16 @@
         </div>
         </div>
     {% else %}
-        <div class="app-empty-state border rounded-3 p-4" role="alert">
-            No hay jornadas registradas.{% if user.is_organizer %} <a class="fw-bold link-primary" href="{% url 'create_matchday' %}?{{ category_query }}">Crear la primera jornada</a>{% endif %}
+        <div class="matchdays-empty app-empty-state border rounded-3 p-4 text-center" role="status">
+            <span class="matchdays-empty-icon" aria-hidden="true"><i class="bi bi-calendar2-x"></i></span>
+            <h2 class="h5 fw-bold text-white mt-3 mb-2">Aún no hay jornadas</h2>
+            <p class="text-secondary mb-3">Cuando se registren, podrás consultar aquí sus fechas y partidos.</p>
+            {% if user.is_organizer %}
+            <a class="btn btn-primary d-inline-flex align-items-center gap-2" href="{% url 'create_matchday' %}?{{ category_query }}">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                <span>Crear la primera jornada</span>
+            </a>
+            {% endif %}
         </div>
     {% endif %}
 </section>

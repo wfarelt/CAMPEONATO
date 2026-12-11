@@ -383,6 +383,9 @@ class TournamentManagementViewsTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "table table-hover align-middle app-table mb-0")
+        self.assertContains(response, "tournament/css/matchdays-list.css")
+        self.assertContains(response, "bi bi-eye")
+        self.assertNotContains(response, "material-symbols-outlined")
         self.assertContains(response, "Primera fecha")
         self.assertContains(response, reverse("matchday_detail", kwargs={"matchday_slug": matchday.slug}))
 
